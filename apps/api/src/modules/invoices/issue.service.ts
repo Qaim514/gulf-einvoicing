@@ -53,18 +53,18 @@ export class IssueService {
     private readonly audit: AuditService,
   ) {}
 
-  issue(session: Session, id: string, key: string | undefined, unitId?: string): Promise<IssueAnswer> {
+  issue(session: Session, id: string, key: string | undefined): Promise<IssueAnswer> {
     if (!key)
       throw new AppError(400, 'Send an Idempotency-Key header, so a repeated request cannot issue twice.');
     const name = `${session.companyId} ${id} ${key}`;
     const current = this.running.get(name);
     if (current) return current;
-    const job = this.run(session, id, key, unitId).finally(() => this.running.delete(name));
+    const job = this.run(session, id, key).finally(() => this.running.delete(name));
     this.running.set(name, job);
     return job;
   }
 
-  private async run(session: Session, id: string, key: string, unitId?: string): Promise<IssueAnswer> {
+  private async run(session: Session, id: string, key: string): Promise<IssueAnswer> {
     const request = { companyId: session.companyId, action: 'invoices.issue', key, content: { id } };
     const invoice = await this.db
       .selectFrom('invoices')
@@ -83,7 +83,7 @@ export class IssueService {
     const answer = await this.db
       .transaction()
       .execute((trx) =>
-        this.keys.once(trx, request, () => this.issueInside(trx, session, id, invoice?.updatedAt, unitId)),
+        this.keys.once(trx, request, () => this.issueInside(trx, session, id, invoice?.updatedAt)),
       );
     await this.queue.wake(answer.documentId);
     return answer;
@@ -94,7 +94,6 @@ export class IssueService {
     session: Session,
     id: string,
     checkedVersion: Date | undefined,
-    unitId?: string,
   ): Promise<IssueAnswer> {
     const full = await this.reader.load(trx, session.companyId, id, { lock: true });
     const { invoice, original } = full;
@@ -113,9 +112,7 @@ export class IssueService {
     const number = invoice.number ?? (await this.takeNumber(trx, session.companyId, invoice.type));
     const model: InvoiceModel = { ...draft, number };
     const unit =
-      model.country === 'SA'
-        ? await this.units.pick(trx, session.companyId, { id: unitId, lock: true })
-        : null;
+      model.country === 'SA' ? await this.units.pick(trx, session.companyId, { lock: true }) : null;
     const built = await this.builder.build(model, unit);
     // The supply date of a credit note is the old one, so its own time starts on the issue date.
     const supplyDate = model.type === 'credit_note' ? model.issueDate : (model.supplyDate ?? model.issueDate);

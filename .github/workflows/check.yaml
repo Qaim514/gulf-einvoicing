@@ -1,0 +1,37 @@
+name: Check
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env: { POSTGRES_USER: gulf, POSTGRES_PASSWORD: gulf, POSTGRES_DB: gulf }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U gulf" --health-interval 2s --health-retries 30
+      redis:
+        image: redis:8
+        ports: ['6379:6379']
+      mail:
+        image: axllent/mailpit
+        ports: ['1025:1025', '8025:8025']
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: tools/rules
+          key: rules-${{ hashFiles('tools/fetch-rules.mjs') }}
+      - run: pnpm rules:fetch
+      - run: pnpm build
+      - run: pnpm check
+      - run: node tools/make-rules-doc.mjs --check
+      - run: pnpm test

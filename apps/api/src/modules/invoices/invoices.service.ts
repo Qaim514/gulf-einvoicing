@@ -191,7 +191,9 @@ export class InvoicesService {
         ])
         .select(
           // The newest try says whether an issued invoice is waiting, on its way or silent.
-          sql<string | null>`(select s.result from submissions s join documents d on d.id = s.document_id
+          sql<
+            string | null
+          >`(select case when s.result = 'queued' and s.try_number > 1 then 'no_reply' else s.result::text end from submissions s join documents d on d.id = s.document_id
             where d.invoice_id = invoices.id order by d.created_at desc, s.try_number desc limit 1)`.as(
             'sending',
           ),

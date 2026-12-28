@@ -3,19 +3,20 @@
  * Please do not edit it manually.
  */
 
-import type { ColumnType } from "kysely";
+import type { ColumnType } from 'kysely';
 
-export type DocumentFormat = "AE_PINT" | "SA_UBL";
+export type DocumentFormat = 'AE_PINT' | 'SA_UBL';
 
-export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
-  ? ColumnType<S, I | undefined, U>
-  : ColumnType<T, T | undefined, T>;
+export type Generated<T> =
+  T extends ColumnType<infer S, infer I, infer U>
+    ? ColumnType<S, I | undefined, U>
+    : ColumnType<T, T | undefined, T>;
 
 export type Int8 = ColumnType<string, bigint | number | string, bigint | number | string>;
 
-export type InvoiceStatus = "accepted" | "draft" | "issued" | "rejected";
+export type InvoiceStatus = 'accepted' | 'draft' | 'issued' | 'rejected';
 
-export type InvoiceType = "credit_note" | "invoice";
+export type InvoiceType = 'credit_note' | 'invoice';
 
 export type Json = JsonValue;
 
@@ -31,21 +32,22 @@ export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 
 export type Numeric = ColumnType<string, number | string, number | string>;
 
-export type PartyType = "business" | "consumer";
+export type PartyType = 'business' | 'consumer';
 
-export type ProductKind = "goods" | "service";
+export type ProductKind = 'goods' | 'service';
 
-export type RuleLevel = "error" | "warning";
+export type RuleLevel = 'error' | 'warning';
 
-export type SendChannel = "ae_provider" | "sa_clearance" | "sa_reporting";
+export type SendChannel = 'ae_provider' | 'sa_clearance' | 'sa_reporting';
 
-export type SendResult = "accepted" | "accepted_with_warnings" | "no_reply" | "queued" | "rejected" | "sending";
+export type SendResult =
+  'accepted' | 'accepted_with_warnings' | 'no_reply' | 'queued' | 'rejected' | 'sending';
 
-export type TaxCategory = "E" | "O" | "S" | "Z";
+export type TaxCategory = 'E' | 'O' | 'S' | 'Z';
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
-export type UserRole = "accountant" | "owner" | "viewer";
+export type UserRole = 'accountant' | 'owner' | 'viewer';
 
 export interface Alerts {
   companyId: string;

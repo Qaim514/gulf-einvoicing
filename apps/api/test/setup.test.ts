@@ -127,7 +127,7 @@ describe('modules 3 and 4: customers and products', () => {
   });
 
   test('goods and services are kept apart', async () => {
-    const product = { unitCode: 'PCE', unitPrice: '10', taxCategory: 'S' };
+    const product = { unitCode: 'H87', unitPrice: '10', taxCategory: 'S' };
     await saudi.client.post('/products', { ...product, kind: 'goods', name: 'Chair' });
     await saudi.client.post('/products', { ...product, kind: 'service', name: 'Repair' });
     const names = async (kind: string) =>
@@ -168,6 +168,24 @@ describe('module 5: invoice form', () => {
     });
     const done = (await saudi.client.post(`/invoices/${body.id}/check`)).body;
     expect(done).toMatchObject({ ok: true, findings: [] });
+  });
+
+  test('empty boxes from the web form mean "no value"', async () => {
+    const empty = {
+      customerId: '',
+      supplyDate: '',
+      dueDate: '',
+      paymentMeansCode: '',
+      note: '',
+      lines: [{ ...line, productId: '', taxReasonCode: '' }],
+    };
+    const { status, body } = await saudi.client.post('/invoices', empty);
+    expect(status).toBe(201);
+    expect((await saudi.client.get(`/invoices/${body.id}`)).body.invoice).toMatchObject({
+      customerId: null,
+      dueDate: null,
+      note: null,
+    });
   });
 
   test('totals sent by the browser are ignored', async () => {

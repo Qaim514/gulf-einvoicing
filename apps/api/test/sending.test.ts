@@ -76,6 +76,35 @@ describe('sending', () => {
   });
 });
 
+describe('module 15: getting a certificate', () => {
+  test('a unit gets its certificate in three steps, then clears and reports with it', async () => {
+    const company = await newCompany(app, 'SA');
+    const made = await company.client.post('/units/sandbox', { name: 'Riyadh shop', otp: '123345' });
+    expect(made.body).toMatchObject({ name: 'Riyadh shop', mode: 'sandbox', lastCounter: '0' });
+    for (const change of [{}, { customerId: null, buyerType: 'consumer' }]) {
+      const id = await company.draft(change);
+      await company.client.issue(id);
+      await untilStatus(company, id, 'accepted');
+    }
+    expect((await company.client.get(`/units/${made.body.id}/chain`)).body).toMatchObject({
+      ok: true,
+      checked: 2,
+    });
+    expect((await company.client.post('/units/sandbox', { name: 'Riyadh shop', otp: '123345' })).status).toBe(
+      409,
+    );
+  });
+
+  test('no private key ever reaches the database', async () => {
+    const { rows } = await sql<{
+      text: string;
+    }>`select string_agg(u::text, ' ') || (select string_agg(a::text, ' ') from audit_log a) as text from units u`.execute(
+      app.db,
+    );
+    expect(rows[0]!.text).not.toMatch(/PRIVATE KEY/);
+  });
+});
+
 describe('failure tests', () => {
   test('the provider goes silent: the same document is sent again, with longer waits', async () => {
     app.provider.settings.ae.mode = 'silent';
@@ -123,6 +152,24 @@ describe('failure tests', () => {
     expect(Date.parse(first.submissions.at(-1).finishedAt)).toBeLessThanOrEqual(
       Date.parse(second.submissions[0].sentAt),
     );
+  });
+
+  test('Redis is gone: invoices can still be issued, and a worker finds them later', async () => {
+    // The same database, but no Redis.
+    const broken = await startApp({
+      REDIS_URL: 'redis://localhost:1',
+      DATABASE_URL: app.config.DATABASE_URL,
+      SECRETS_DIR: app.config.SECRETS_DIR,
+    });
+    try {
+      const company = await newCompany(broken, 'SA');
+      const id = await company.draft();
+      expect((await company.client.issue(id)).status).toBe(200);
+      // The worker of the first app has a working Redis.
+      await untilStatus(company, id, 'accepted');
+    } finally {
+      await broken.stop();
+    }
   });
 
   test('the provider answers twice: the second answer changes nothing', async () => {

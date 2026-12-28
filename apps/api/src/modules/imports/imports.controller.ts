@@ -20,6 +20,6 @@ export class ImportsController {
   @Header('content-type', 'text/csv')
   @Header('content-disposition', 'attachment; filename="invoices.csv"')
   template() {
-    return `${IMPORT_COLUMNS.join(',')}\n1001,,consumer,,,,,10,Coffee beans 1 kg,goods,2,PCE,85.00,,S,,\n`;
+    return `${IMPORT_COLUMNS.join(',')}\n1001,,consumer,,,,,10,Coffee beans 1 kg,goods,2,H87,85.00,,S,,\n`;
   }
 }

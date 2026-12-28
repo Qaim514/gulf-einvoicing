@@ -7,7 +7,7 @@ import { newCompany, startApp, type TestApp, until } from './helpers.js';
 
 let app: TestApp;
 beforeAll(async () => {
-  app = await startApp({ ANSWER_TIMEOUT_MS: '1500' });
+  app = await startApp();
 });
 afterAll(() => app.stop());
 
@@ -67,10 +67,11 @@ test('50 people issue invoices at the same moment, and refused ones leave no gap
 });
 
 test('the worker is killed in the middle of sending: nothing is lost or sent as a second invoice', async () => {
+  // Its own app, so the killed worker has only this work.
+  const app = await startApp({ ANSWER_TIMEOUT_MS: '1500' });
   const [saudi, uae] = await Promise.all([newCompany(app, 'SA'), newCompany(app, 'AE')]);
   app.provider.settings.zatca = { mode: 'delay', delayMs: 40 };
   app.provider.settings.ae = { mode: 'delay', delayMs: 40 };
-  app.provider.received.clear();
   const ids = await all(60, async (index) => {
     const company = index % 2 ? saudi : uae;
     const id = await company.draft();
@@ -112,4 +113,5 @@ test('the worker is killed in the middle of sending: nothing is lost or sent as 
     expect(documents).toHaveLength(1);
   }
   await chainIsWhole(saudi, 30);
+  await app.stop();
 });

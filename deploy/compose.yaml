@@ -1,0 +1,54 @@
+# The whole app on one computer or server: docker compose -f deploy/compose.yaml up --build
+# It reads the secrets from .env in the main folder. Make that file with: pnpm setup:env
+name: gulf-einvoicing-demo
+x-server: &server
+  build: { context: .., target: api }
+  env_file: ../.env
+  environment: &settings
+    DATABASE_URL: postgres://gulf:${POSTGRES_PASSWORD:-gulf}@postgres:5432/gulf
+    REDIS_URL: redis://redis:6379
+    SECRETS_DIR: /secrets
+    FAKE_PROVIDER_URL: http://fake-provider:4000
+    API_URL: http://api:3000
+    WEB_URL: ${PUBLIC_URL:-http://localhost:8080}
+    SMTP_URL: smtp://mail:1025
+  volumes: ['secrets:/secrets']
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+    redis: { condition: service_started }
+  restart: unless-stopped
+services:
+  postgres:
+    image: postgres:18
+    environment: { POSTGRES_USER: gulf, POSTGRES_PASSWORD: '${POSTGRES_PASSWORD:-gulf}', POSTGRES_DB: gulf }
+    volumes: ['postgres:/var/lib/postgresql']
+    healthcheck: { test: ['CMD-SHELL', 'pg_isready -U gulf'], interval: 2s, retries: 30 }
+  redis:
+    image: redis:8
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes: ['redis:/data']
+  mail:
+    image: axllent/mailpit
+    ports: ['127.0.0.1:8026:8025']
+  migrate:
+    build: { context: .., target: api }
+    environment: *settings
+    command: ['node_modules/.bin/node-pg-migrate', 'up', '-m', 'database/migrations']
+    depends_on: { postgres: { condition: service_healthy } }
+  api:
+    <<: *server
+  worker:
+    <<: *server
+    command: ['node', 'apps/api/dist/worker.js']
+  fake-provider:
+    build: { context: .., target: fake-provider }
+    env_file: ../.env
+    restart: unless-stopped
+  web:
+    build: { context: .., target: web }
+    ports: ['8080:80']
+    depends_on: [api, fake-provider]
+volumes:
+  postgres:
+  redis:
+  secrets:

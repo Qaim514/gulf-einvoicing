@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
+import pg from 'pg';
 import { inject } from 'vitest';
 import { FakeProvider } from '../../fake-provider/src/server.js';
 import { AppModule } from '../src/app.module.js';
@@ -36,7 +37,7 @@ export async function startApp(
   // The provider calls back to the app, so the app's address must be known before it starts.
   const port = await freePort();
   const config = loadConfig({
-    DATABASE_URL: inject('databaseUrl'),
+    DATABASE_URL: await copyDatabase(),
     REDIS_URL: process.env['TEST_REDIS_URL'] ?? 'redis://localhost:6379',
     QUEUE_PREFIX: `test-${randomUUID()}`,
     SESSION_SECRET: SECRET,
@@ -44,6 +45,7 @@ export async function startApp(
     SECRETS_DIR: mkdtempSync(join(tmpdir(), 'gulf-secrets-')),
     OFFICIAL_CHECKS: 'false',
     FAKE_PROVIDER_URL: `http://localhost:${(providerServer.address() as AddressInfo).port}`,
+    ZATCA_SANDBOX_URL: `http://localhost:${(providerServer.address() as AddressInfo).port}/zatca`,
     API_URL: `http://localhost:${port}`,
     SWEEP_MS: '100',
     SEND_TIMEOUT_MS: '400',
@@ -75,6 +77,19 @@ export async function startApp(
       providerServer.close();
     },
   };
+}
+
+async function copyDatabase(): Promise<string> {
+  const url = new URL(inject('templateUrl'));
+  const template = url.pathname.slice(1);
+  const name = `${template}_${randomUUID().slice(0, 8)}`;
+  url.pathname = '/postgres';
+  const admin = new pg.Client(url.href);
+  await admin.connect();
+  await admin.query(`create database ${name} template ${template}`);
+  await admin.end();
+  url.pathname = `/${name}`;
+  return url.href;
 }
 
 async function freePort(): Promise<number> {

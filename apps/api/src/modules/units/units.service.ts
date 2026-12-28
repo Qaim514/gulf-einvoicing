@@ -25,15 +25,17 @@ export class UnitsService {
       .executeTakeFirstOrThrow();
   }
 
-  /** The unit that signs. With lock, the next document of this unit waits, so the chain cannot split. */
-  async pick(db: Db, companyId: string, options: { id?: string; lock?: boolean } = {}) {
+  /**
+   * The newest unit signs, so a new certificate is used from the next invoice on.
+   * With lock, the next document of this unit waits, so the chain cannot split.
+   */
+  async pick(db: Db, companyId: string, options: { lock?: boolean } = {}) {
     let query = db
       .selectFrom('units')
       .selectAll()
       .where('companyId', '=', companyId)
-      .orderBy('createdAt')
+      .orderBy('createdAt', 'desc')
       .limit(1);
-    if (options.id) query = query.where('id', '=', options.id);
     if (options.lock) query = query.forUpdate();
     const unit = await query.executeTakeFirst();
     if (!unit) throw notFound('The Saudi unit');

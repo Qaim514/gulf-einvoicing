@@ -49,6 +49,13 @@ export class CustomersService extends RecordsService<'customers', Values> {
   constructor(db: Database, audit: AuditService) {
     super(db, audit);
   }
+
+  override create(session: Session, values: Values) {
+    return super.create(session, complete(values));
+  }
+  override update(session: Session, id: string, values: Values | { archivedAt: Date }, action?: string) {
+    return super.update(session, id, 'archivedAt' in values ? values : complete(values), action);
+  }
 }
 
 @Controller('customers')
@@ -65,7 +72,7 @@ export class CustomersController {
   }
   @Post()
   async create(@CurrentSession() session: Session, @Body(new Zod(customerInput)) input: Values) {
-    return withWarnings(await this.customers.create(session, complete(input)));
+    return withWarnings(await this.customers.create(session, input));
   }
   @Put(':id')
   async update(
@@ -73,7 +80,7 @@ export class CustomersController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new Zod(customerInput)) input: Values,
   ) {
-    return withWarnings(await this.customers.update(session, id, complete(input)));
+    return withWarnings(await this.customers.update(session, id, input));
   }
   @Delete(':id')
   async archive(@CurrentSession() session: Session, @Param('id', ParseUUIDPipe) id: string) {

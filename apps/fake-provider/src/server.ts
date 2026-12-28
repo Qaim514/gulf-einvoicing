@@ -1,9 +1,16 @@
+import { execFile } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { promisify } from 'node:util';
 import { inspectSaudiXml, isSigned, localDateTime, signMessage } from '@gulf/core';
 import { officialRulesFor, OfficialValidator } from '@gulf/validators';
 import { z } from 'zod';
 
+const run = promisify(execFile);
 const modes = ['accept', 'reject', 'delay', 'silent', 'answer_twice', 'broken'] as const;
 const setting = z.object({ mode: z.enum(modes), delayMs: z.number().int().min(0).max(120_000) });
 const control = z.object({ ae: setting.partial().optional(), zatca: setting.partial().optional() });
@@ -43,6 +50,8 @@ export class FakeProvider {
   readonly received = new Map<string, Received>();
   private readonly validator?: OfficialValidator;
   private readonly hanging = new Set<ServerResponse>();
+  /** Certificate requests by their number, for the last step of getting a certificate. */
+  private readonly requests = new Map<string, string>();
 
   constructor(private readonly options: FakeProviderOptions) {
     if (options.rulesDir) this.validator = new OfficialValidator(options.rulesDir);
@@ -83,6 +92,16 @@ export class FakeProvider {
     if (route === 'POST /ae/invoices') return this.takeUae(request, response, body);
     if (route === 'POST /zatca/invoices/clearance/single') return this.takeSaudi(response, body, true);
     if (route === 'POST /zatca/invoices/reporting/single') return this.takeSaudi(response, body, false);
+    if (route === 'POST /zatca/compliance')
+      return this.giveCertificate(response, JSON.parse(body).csr as string);
+    if (route === 'POST /zatca/compliance/invoices') return this.takeSample(response, body);
+    if (route === 'POST /zatca/production/csids') {
+      const csr = this.requests.get(
+        (JSON.parse(body) as { compliance_request_id: string }).compliance_request_id,
+      );
+      if (!csr) return this.json(response, 400, { message: 'Unknown request.' });
+      return this.giveCertificate(response, csr);
+    }
     this.json(response, 404, { message: 'There is nothing here.' });
   }
 
@@ -175,6 +194,72 @@ export class FakeProvider {
     }
   }
 
+  /** Plays ZATCA's certificate office with a throwaway key. */
+  private async giveCertificate(response: ServerResponse, csr: string): Promise<void> {
+    const folder = await mkdtemp(join(tmpdir(), 'fake-zatca-'));
+    try {
+      const at = (name: string): string => join(folder, name);
+      await writeFile(at('request.pem'), Buffer.from(csr, 'base64'));
+      await run('openssl', [
+        'req',
+        '-x509',
+        '-newkey',
+        'ec',
+        '-pkeyopt',
+        'ec_paramgen_curve:prime256v1',
+        '-nodes',
+        '-days',
+        '2',
+        '-subj',
+        '/CN=FAKE ZATCA',
+        '-keyout',
+        at('ca.key'),
+        '-out',
+        at('ca.pem'),
+      ]);
+      const { stdout } = await run('openssl', [
+        'x509',
+        '-req',
+        '-in',
+        at('request.pem'),
+        '-CA',
+        at('ca.pem'),
+        '-CAkey',
+        at('ca.key'),
+        '-CAcreateserial',
+        '-days',
+        '365',
+      ]);
+      const requestID = String(Date.now()) + randomBytes(2).readUInt16BE();
+      this.requests.set(requestID, csr);
+      const body = stdout.replace(/-----[^-]+-----|\s/g, '');
+      this.json(response, 200, {
+        requestID,
+        binarySecurityToken: Buffer.from(body).toString('base64'),
+        secret: randomBytes(24).toString('base64'),
+      });
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
+
+  private async saudiProblems(body: z.output<typeof zatcaBody>): Promise<Problem[]> {
+    const xml = Buffer.from(body.invoice, 'base64').toString();
+    const file = inspectSaudiXml(xml);
+    const problems = await this.officialProblems('SA', xml);
+    const refuse = (code: string, message: string): number =>
+      problems.push({ code, field: 'invoice', message });
+    if (file.hash !== body.invoiceHash)
+      refuse('invalid-invoice-hash', 'The invoice hash does not match the file.');
+    if (!file.signatureValid) refuse('invalid-signature', 'The digital stamp is not valid.');
+    return problems;
+  }
+
+  private async takeSample(response: ServerResponse, raw: string): Promise<void> {
+    const errorMessages = await this.saudiProblems(zatcaBody.parse(JSON.parse(raw)));
+    this.json(response, errorMessages.length > 0 ? 400 : 200, { validationResults: { errorMessages } });
+  }
+
   private async takeSaudi(response: ServerResponse, raw: string, isClearance: boolean): Promise<void> {
     const { mode, delayMs } = this.settings.zatca;
     const body = zatcaBody.parse(JSON.parse(raw));
@@ -182,17 +267,7 @@ export class FakeProvider {
     const entry = this.remember(body.uuid, 'zatca');
     if (mode === 'silent') return void this.hanging.add(response);
     const isRepeat = entry.result === 'accepted';
-    await this.decide(entry, mode, async () => {
-      const xml = Buffer.from(body.invoice, 'base64').toString();
-      const file = inspectSaudiXml(xml);
-      const problems = await this.officialProblems('SA', xml);
-      const refuse = (code: string, message: string): number =>
-        problems.push({ code, field: 'invoice', message });
-      if (file.hash !== body.invoiceHash)
-        refuse('invalid-invoice-hash', 'The invoice hash does not match the file.');
-      if (!file.signatureValid) refuse('invalid-signature', 'The digital stamp is not valid.');
-      return problems;
-    });
+    await this.decide(entry, mode, () => this.saudiProblems(body));
     if (mode === 'delay') await sleep(delayMs);
     const isAccepted = entry.result === 'accepted';
     const results = {

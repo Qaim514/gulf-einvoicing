@@ -15,7 +15,10 @@
     "db:migrate": "node-pg-migrate up -m database/migrations",
     "db:types": "kysely-codegen --dialect postgres --camel-case --date-parser string --exclude-pattern pgmigrations --out-file apps/api/src/database/types.ts",
     "db:seed": "pnpm --filter api seed",
-    "rules:fetch": "node tools/fetch-rules.mjs"
+    "rules:fetch": "node tools/fetch-rules.mjs",
+    "setup:env": "node tools/make-env.mjs",
+    "samples": "node tools/make-samples.mjs",
+    "docs:rules": "node tools/make-rules-doc.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",

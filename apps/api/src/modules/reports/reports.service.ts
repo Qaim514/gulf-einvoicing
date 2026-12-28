@@ -47,27 +47,27 @@ export class ReportsService {
   }
 
   async dashboard(session: Session) {
-    const [counts, month, attention] = await Promise.all([
+    const [counts, waiting, attention] = await Promise.all([
       this.db
         .selectFrom('invoices')
         .select((eb) => ['status', eb.fn.countAll<string>().as('count')])
         .where('companyId', '=', session.companyId)
         .groupBy('status')
         .execute(),
-      sql<{ day: string; accepted: number; total: string }>`
-        select issue_date::text as day, count(*)::int as accepted,
-          sum(case type when 'credit_note' then -grand_total_local else grand_total_local end)::text as total
-        from invoices
-        where company_id = ${session.companyId} and status = 'accepted' and issue_date > current_date - 30
-        group by issue_date order by issue_date`.execute(this.db),
+      // Everything that still has a time limit, for the line on the dashboard.
+      this.db
+        .selectFrom('invoices')
+        .select(['id', 'number', 'status', 'sendDeadlineAt'])
+        .where('companyId', '=', session.companyId)
+        .where('status', 'in', ['issued', 'rejected'])
+        .where('sendDeadlineAt', 'is not', null)
+        .orderBy('sendDeadlineAt')
+        .limit(200)
+        .execute(),
       this.attention(session),
     ]);
     const byStatus = Object.fromEntries(counts.map((row) => [row.status, Number(row.count)]));
-    return {
-      counts: { draft: 0, issued: 0, accepted: 0, rejected: 0, ...byStatus },
-      lastDays: month.rows,
-      attention,
-    };
+    return { counts: { draft: 0, issued: 0, accepted: 0, rejected: 0, ...byStatus }, waiting, attention };
   }
 
   async auditLog(session: Session, page: number) {

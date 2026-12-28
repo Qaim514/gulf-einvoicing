@@ -14,6 +14,10 @@ const optionalDate = z
   .union([date, z.literal('')])
   .nullish()
   .transform((value) => value || null);
+const optionalId = z
+  .union([z.uuid(), z.literal('')])
+  .nullish()
+  .transform((value) => value || null);
 const decimal = (places: number, message: string) =>
   z
     .union([z.string(), z.number()])
@@ -82,12 +86,29 @@ export const customerInput = z.object({
 });
 export type CustomerInput = z.input<typeof customerInput>;
 
+/** Official unit codes (UN/ECE Recommendation 20). The UAE rule file refuses others, such as PCE. */
+export const UNITS = [
+  { code: 'H87', label: 'Piece' },
+  { code: 'HUR', label: 'Hour' },
+  { code: 'DAY', label: 'Day' },
+  { code: 'MON', label: 'Month' },
+  { code: 'KGM', label: 'Kilogram' },
+  { code: 'LTR', label: 'Litre' },
+  { code: 'MTR', label: 'Metre' },
+] as const;
+const unitCode = z
+  .string()
+  .refine(
+    (value) => UNITS.some((unit) => unit.code === value),
+    `Use one of these unit codes: ${UNITS.map((unit) => `${unit.code} (${unit.label.toLowerCase()})`).join(', ')}`,
+  );
+
 export const taxCategories = ['S', 'Z', 'E', 'O'] as const;
 export const productInput = z.object({
   kind: z.enum(['goods', 'service']),
   name: text(),
   description: optionalText(1000),
-  unitCode: text(10),
+  unitCode,
   unitPrice: decimal(6, 'Enter a price with at most 6 decimals'),
   taxCategory: z.enum(taxCategories),
   taxReasonCode: optionalText(50),
@@ -97,14 +118,11 @@ export type ProductInput = z.input<typeof productInput>;
 
 /** A draft can be half finished, so most fields may be empty. The rules find what is missing. */
 export const lineInput = z.object({
-  productId: z
-    .uuid()
-    .nullish()
-    .transform((value) => value || null),
+  productId: optionalId,
   kind: z.enum(['goods', 'service']).default('service'),
   name: z.string().trim().max(200).default(''),
   description: optionalText(1000),
-  unitCode: z.string().trim().min(1).max(10).default('PCE'),
+  unitCode: unitCode.default('H87'),
   classificationCode: optionalText(20),
   quantity: decimal(6, 'Enter a quantity with at most 6 decimals').refine(
     (value) => Number(value) > 0,
@@ -118,10 +136,7 @@ export const lineInput = z.object({
 export type LineFields = z.input<typeof lineInput>;
 
 export const invoiceInput = z.object({
-  customerId: z
-    .uuid()
-    .nullish()
-    .transform((value) => value || null),
+  customerId: optionalId,
   buyerType: z.enum(['business', 'consumer']).default('business'),
   currency: z
     .string()
@@ -172,14 +187,9 @@ export const PAYMENT_MEANS = [
   { code: '30', label: 'Bank transfer' },
   { code: '48', label: 'Bank card' },
 ] as const;
-export const UNITS = [
-  { code: 'PCE', label: 'Piece' },
-  { code: 'HUR', label: 'Hour' },
-  { code: 'DAY', label: 'Day' },
-  { code: 'MON', label: 'Month' },
-  { code: 'KGM', label: 'Kilogram' },
-  { code: 'LTR', label: 'Litre' },
-] as const;
-/** A company with several Saudi units can choose which one signs. */
-export const issueInput = z.object({ unitId: z.uuid().optional() });
+/** ZATCA shows a one-time password in its portal. The developer sandbox takes any 6 digits. */
+export const sandboxUnitInput = z.object({
+  name: text(64),
+  otp: z.string().regex(/^\d{6}$/, 'The one-time password has 6 digits'),
+});
 export const pageQuery = z.object({ page: z.coerce.number().int().min(1).default(1) });

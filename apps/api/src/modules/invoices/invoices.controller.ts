@@ -11,7 +11,7 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
-import { creditNoteInput, type InvoiceFields, invoiceInput, invoiceQuery, issueInput } from '@gulf/contracts';
+import { creditNoteInput, type InvoiceFields, invoiceInput, invoiceQuery } from '@gulf/contracts';
 import type { z } from 'zod';
 import { CurrentSession, type Session } from '../../common/session.js';
 import { Zod } from '../../common/zod.js';
@@ -81,10 +81,9 @@ export class InvoicesController {
   issue(
     @CurrentSession() session: Session,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new Zod(issueInput)) input: z.output<typeof issueInput>,
     @Headers(KEY) key?: string,
   ) {
-    return this.issuing.issue(session, id, key, input.unitId);
+    return this.issuing.issue(session, id, key);
   }
 
   @Post(':id/credit-notes')

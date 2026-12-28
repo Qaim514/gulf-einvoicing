@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "dev": "tsc-watch -p tsconfig.build.json --onSuccess \"node --env-file=../../.env dist/main.js\"",
+    "dev": "tsc-watch -p tsconfig.build.json --onSuccess \"node --env-file=../../.env dist/main.js --with-worker\"",
     "worker": "node --env-file=../../.env dist/worker.js",
     "seed": "node --env-file=../../.env dist/seed.js",
     "check": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "start": "node --env-file=../../.env dist/main.js"
   },
   "dependencies": {
     "@expo-google-fonts/ibm-plex-sans-arabic": "^0.4.2",

@@ -5,9 +5,12 @@ import type { TestProject } from 'vitest/node';
 
 const base = process.env['TEST_DATABASE_URL'] ?? 'postgres://gulf:gulf@localhost:5432/gulf';
 
-/** Makes an empty database for this run, builds it with the real migrations and removes it at the end. */
+/**
+ * Builds one empty database with the real migrations. Each test app gets its own copy, so a
+ * worker never touches the work of another test file. Everything is removed at the end.
+ */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
-  const name = `gulf_test_${Date.now()}`;
+  const name = `gulf_test_${process.pid}_${Date.now()}`;
   const admin = new pg.Client(base);
   await admin.connect();
   await admin.query(`create database ${name}`);
@@ -20,15 +23,19 @@ export default async function setup(project: TestProject): Promise<() => Promise
     migrationsTable: 'pgmigrations',
     log: () => undefined,
   });
-  project.provide('databaseUrl', url.href);
+  project.provide('templateUrl', url.href);
   return async () => {
-    await admin.query(`drop database ${name} with (force)`);
+    const { rows } = await admin.query<{ datname: string }>(
+      'select datname from pg_database where starts_with(datname, $1)',
+      [name],
+    );
+    for (const { datname } of rows) await admin.query(`drop database ${datname} with (force)`);
     await admin.end();
   };
 }
 
 declare module 'vitest' {
   interface ProvidedContext {
-    databaseUrl: string;
+    templateUrl: string;
   }
 }

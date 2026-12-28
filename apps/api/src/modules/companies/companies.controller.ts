@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Put } from '@nestjs/common';
-import { companyInput } from '@gulf/contracts';
+import { Body, Controller, Get, Post, Put } from '@nestjs/common';
+import { companyInput, sandboxUnitInput } from '@gulf/contracts';
 import type { z } from 'zod';
 import { CurrentSession, Roles, type Session } from '../../common/session.js';
 import { Zod } from '../../common/zod.js';
 import { Database } from '../../database/database.js';
+import { OnboardingService } from '../units/onboarding.service.js';
 import { UnitsService } from '../units/units.service.js';
 import { CompaniesService } from './companies.service.js';
 
@@ -12,6 +13,7 @@ export class CompaniesController {
   constructor(
     private readonly companies: CompaniesService,
     private readonly units: UnitsService,
+    private readonly onboarding: OnboardingService,
     private readonly db: Database,
   ) {}
 
@@ -32,5 +34,14 @@ export class CompaniesController {
   @Get('units')
   listUnits(@CurrentSession() session: Session) {
     return this.units.list(this.db, session.companyId);
+  }
+
+  @Roles('owner')
+  @Post('units/sandbox')
+  connectSandbox(
+    @CurrentSession() session: Session,
+    @Body(new Zod(sandboxUnitInput)) input: z.output<typeof sandboxUnitInput>,
+  ) {
+    return this.onboarding.addSandboxUnit(session, input);
   }
 }

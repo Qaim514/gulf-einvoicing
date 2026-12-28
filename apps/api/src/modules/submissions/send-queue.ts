@@ -31,6 +31,11 @@ export class SendQueue implements OnModuleDestroy {
   /** The job ID makes sure that a chain is never handled by two jobs. */
   async add(jobs: SendJob[]): Promise<void> {
     if (jobs.length === 0) return;
+    // BullMQ waits for a lost connection to come back. A person who sends an invoice must not.
+    if (this.connection.status !== 'ready') {
+      this.logger.warn(`Redis is not connected. The worker will find ${jobs.length} jobs later.`);
+      return;
+    }
     try {
       await this.queue.addBulk(
         jobs.map((data) => ({

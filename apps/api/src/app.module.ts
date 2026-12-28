@@ -33,6 +33,7 @@ import { Connections } from './modules/submissions/connections.js';
 import { SendQueue } from './modules/submissions/send-queue.js';
 import { SenderService } from './modules/submissions/sender.service.js';
 import { TrackerService } from './modules/submissions/tracker.service.js';
+import { OnboardingService } from './modules/units/onboarding.service.js';
 import { SecretStore } from './modules/units/secret-store.js';
 import { UnitsService } from './modules/units/units.service.js';
 
@@ -52,6 +53,7 @@ const services: Provider[] = [
   InvoiceReader,
   InvoicesService,
   IssueService,
+  OnboardingService,
   ProductsService,
   ReportsService,
   RequestKeys,
