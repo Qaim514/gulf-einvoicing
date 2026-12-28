@@ -10,6 +10,7 @@ import { AuditService } from './modules/audit/audit.service.js';
 import { AuthController } from './modules/auth/auth.controller.js';
 import { AuthGuard } from './modules/auth/auth.guard.js';
 import { AuthService } from './modules/auth/auth.service.js';
+import { BranchesService } from './modules/companies/branches.service.js';
 import { CompaniesController } from './modules/companies/companies.controller.js';
 import { CompaniesService } from './modules/companies/companies.service.js';
 import { CreditNotesService } from './modules/credit-notes/credit-notes.service.js';
@@ -41,6 +42,7 @@ const services: Provider[] = [
   AlertsService,
   AuditService,
   AuthService,
+  BranchesService,
   ChecksService,
   CompaniesService,
   Connections,

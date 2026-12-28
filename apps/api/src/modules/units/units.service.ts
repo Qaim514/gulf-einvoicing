@@ -9,14 +9,15 @@ import { SecretStore } from './secret-store.js';
 export class UnitsService {
   constructor(private readonly secrets: SecretStore) {}
 
-  /** A new Saudi company starts with one test unit, so it can try everything without ZATCA. */
-  async createTestUnit(db: Db, companyId: string, legalName: string, name = 'Main') {
+  /** A new Saudi branch starts with one test unit, so it can try everything without ZATCA. */
+  async createTestUnit(db: Db, branch: { id: string; companyId: string; name: string }, legalName: string) {
     const secret = await createTestCertificate(legalName);
     return db
       .insertInto('units')
       .values({
-        companyId,
-        name,
+        companyId: branch.companyId,
+        branchId: branch.id,
+        name: branch.name,
         mode: 'test',
         certificateRef: await this.secrets.save(secret),
         certificateExpiresAt: readCertificate(secret.certificatePem).expiresAt,
@@ -26,14 +27,14 @@ export class UnitsService {
   }
 
   /**
-   * The newest unit signs, so a new certificate is used from the next invoice on.
+   * The newest unit of a branch signs, so a new certificate is used from the next invoice on.
    * With lock, the next document of this unit waits, so the chain cannot split.
    */
-  async pick(db: Db, companyId: string, options: { lock?: boolean } = {}) {
+  async pick(db: Db, branchId: string, options: { lock?: boolean } = {}) {
     let query = db
       .selectFrom('units')
       .selectAll()
-      .where('companyId', '=', companyId)
+      .where('branchId', '=', branchId)
       .orderBy('createdAt', 'desc')
       .limit(1);
     if (options.lock) query = query.forUpdate();
@@ -45,7 +46,7 @@ export class UnitsService {
   list(db: Db, companyId: string) {
     return db
       .selectFrom('units')
-      .select(['id', 'name', 'mode', 'lastCounter', 'certificateExpiresAt', 'createdAt'])
+      .select(['id', 'branchId', 'name', 'mode', 'lastCounter', 'certificateExpiresAt', 'createdAt'])
       .where('companyId', '=', companyId)
       .orderBy('createdAt')
       .execute();

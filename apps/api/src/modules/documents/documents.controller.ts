@@ -1,6 +1,6 @@
 import { Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Res, StreamableFile } from '@nestjs/common';
 import type { Response } from 'express';
-import { CurrentSession, type Session } from '../../common/session.js';
+import { BranchPeople, CurrentSession, type Session } from '../../common/session.js';
 import { TrackerService } from '../submissions/tracker.service.js';
 import { DocumentsService } from './documents.service.js';
 
@@ -23,16 +23,19 @@ export class DocumentsController {
     });
   }
 
+  @BranchPeople()
   @Get('documents/:id/xml')
   async xml(@CurrentSession() session: Session, @Param('id', ParseUUIDPipe) id: string) {
     return this.file(await this.documents.xml(session, id), 'application/xml');
   }
 
+  @BranchPeople()
   @Get('documents/:id/cleared-xml')
   async clearedXml(@CurrentSession() session: Session, @Param('id', ParseUUIDPipe) id: string) {
     return this.file(await this.documents.clearedXml(session, id), 'application/xml');
   }
 
+  @BranchPeople()
   @Get('documents/:id/pdf')
   async pdf(
     @CurrentSession() session: Session,
@@ -43,6 +46,7 @@ export class DocumentsController {
     return this.file(await this.documents.pdf(session, id), 'application/pdf', true);
   }
 
+  @BranchPeople()
   @HttpCode(200)
   @Post('documents/:id/retry')
   retry(@CurrentSession() session: Session, @Param('id', ParseUUIDPipe) id: string) {

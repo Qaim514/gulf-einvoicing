@@ -6,10 +6,12 @@ import { AppError } from '../../common/errors.js';
 import { RequestKeys } from '../../common/request-keys.js';
 import type { Session } from '../../common/session.js';
 import { Database } from '../../database/database.js';
+import { BranchesService } from '../companies/branches.service.js';
 import { InvoicesService } from '../invoices/invoices.service.js';
 
 export const IMPORT_COLUMNS = [
   'invoice_ref',
+  'branch',
   'customer',
   'buyer_type',
   'supply_date',
@@ -46,6 +48,7 @@ const COLUMN_OF: Record<string, string> = {
   classificationCode: 'hs_code',
 };
 const HEADER_COLUMNS = [
+  'branch',
   'customer',
   'buyer_type',
   'supply_date',
@@ -74,6 +77,7 @@ export class ImportsService {
     private readonly db: Database,
     private readonly keys: RequestKeys,
     private readonly invoices: InvoicesService,
+    private readonly branches: BranchesService,
   ) {}
 
   /** One row is one line. Rows with the same invoice_ref become one draft invoice. */
@@ -85,6 +89,9 @@ export class ImportsService {
       .where('companyId', '=', session.companyId)
       .where('archivedAt', 'is', null)
       .execute();
+    const branches = await this.branches.list(session);
+    const findBranch = (text: string) =>
+      branches.find((one) => [one.code, one.name].some((name) => name.toLowerCase() === text.toLowerCase()));
     const findCustomer = (text: string) =>
       customers.find((one) => one.taxNumber === text || one.legalName.toLowerCase() === text.toLowerCase());
 
@@ -102,7 +109,7 @@ export class ImportsService {
     const result: ImportResult = { rows: rows.length, created: [], alreadyImported: [], badRows };
     for (const [ref, group] of groups) {
       const problems = badRows.filter((bad) => group.some(({ row }) => row === bad.row));
-      const input = problems.length === 0 ? this.toInvoice(group, findCustomer, problems) : null;
+      const input = problems.length === 0 ? this.toInvoice(group, findCustomer, findBranch, problems) : null;
       if (!input) {
         for (const problem of problems) if (!badRows.includes(problem)) badRows.push(problem);
         // Half an invoice would be wrong, so its good rows wait too, and the list says so.
@@ -162,6 +169,7 @@ export class ImportsService {
   private toInvoice(
     group: { row: number; data: Row }[],
     findCustomer: (text: string) => { id: string; type: 'business' | 'consumer' } | undefined,
+    findBranch: (text: string) => { id: string } | undefined,
     problems: BadRow[],
   ): InvoiceFields | null {
     const first = group[0]!;
@@ -172,6 +180,13 @@ export class ImportsService {
         column: 'customer',
         message: `No customer is called ${first.data.customer}. Add the customer first.`,
       });
+    const branch = first.data.branch ? findBranch(first.data.branch) : undefined;
+    if (first.data.branch && !branch)
+      problems.push({
+        row: first.row,
+        column: 'branch',
+        message: `No branch is called ${first.data.branch}.`,
+      });
     for (const { row, data } of group.slice(1))
       for (const column of HEADER_COLUMNS)
         if (data[column] && data[column] !== first.data[column])
@@ -179,6 +194,7 @@ export class ImportsService {
 
     const { data } = first;
     const parsed = invoiceInput.safeParse({
+      branchId: branch?.id,
       customerId: customer?.id,
       buyerType: data.buyer_type?.toLowerCase() || customer?.type || 'business',
       currency: data.currency || undefined,

@@ -46,12 +46,21 @@ export class AlertsService implements OnModuleDestroy {
           .skipLocked()
           .executeTakeFirst();
         if (!alert) return false;
+        // An accountant of another branch does not hear about this invoice.
         const users = await trx
-          .selectFrom('users')
-          .select(['email', 'role'])
-          .where('companyId', '=', alert.companyId)
-          .where('disabledAt', 'is', null)
-          .where('role', 'in', ['accountant', 'owner'])
+          .selectFrom('memberships')
+          .innerJoin('users', 'users.id', 'memberships.userId')
+          .innerJoin('invoices', 'invoices.companyId', 'memberships.companyId')
+          .select(['users.email', 'memberships.role'])
+          .where('invoices.id', '=', alert.invoiceId)
+          .where('memberships.disabledAt', 'is', null)
+          .where('memberships.role', 'in', ['accountant', 'owner'])
+          .where((eb) =>
+            eb.or([
+              eb('memberships.branchId', 'is', null),
+              eb('memberships.branchId', '=', eb.ref('invoices.branchId')),
+            ]),
+          )
           .execute();
         const accountants = users.filter((user) => user.role === 'accountant');
         await this.mail.sendMail({

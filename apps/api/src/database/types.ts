@@ -3,20 +3,19 @@
  * Please do not edit it manually.
  */
 
-import type { ColumnType } from 'kysely';
+import type { ColumnType } from "kysely";
 
-export type DocumentFormat = 'AE_PINT' | 'SA_UBL';
+export type DocumentFormat = "AE_PINT" | "SA_UBL";
 
-export type Generated<T> =
-  T extends ColumnType<infer S, infer I, infer U>
-    ? ColumnType<S, I | undefined, U>
-    : ColumnType<T, T | undefined, T>;
+export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
+  ? ColumnType<S, I | undefined, U>
+  : ColumnType<T, T | undefined, T>;
 
 export type Int8 = ColumnType<string, bigint | number | string, bigint | number | string>;
 
-export type InvoiceStatus = 'accepted' | 'draft' | 'issued' | 'rejected';
+export type InvoiceStatus = "accepted" | "draft" | "issued" | "rejected";
 
-export type InvoiceType = 'credit_note' | 'invoice';
+export type InvoiceType = "credit_note" | "invoice";
 
 export type Json = JsonValue;
 
@@ -32,22 +31,21 @@ export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 
 export type Numeric = ColumnType<string, number | string, number | string>;
 
-export type PartyType = 'business' | 'consumer';
+export type PartyType = "business" | "consumer";
 
-export type ProductKind = 'goods' | 'service';
+export type ProductKind = "goods" | "service";
 
-export type RuleLevel = 'error' | 'warning';
+export type RuleLevel = "error" | "warning";
 
-export type SendChannel = 'ae_provider' | 'sa_clearance' | 'sa_reporting';
+export type SendChannel = "ae_provider" | "sa_clearance" | "sa_reporting";
 
-export type SendResult =
-  'accepted' | 'accepted_with_warnings' | 'no_reply' | 'queued' | 'rejected' | 'sending';
+export type SendResult = "accepted" | "accepted_with_warnings" | "no_reply" | "queued" | "rejected" | "sending";
 
-export type TaxCategory = 'E' | 'O' | 'S' | 'Z';
+export type TaxCategory = "E" | "O" | "S" | "Z";
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
-export type UserRole = 'accountant' | 'owner' | 'viewer';
+export type UserRole = "accountant" | "owner" | "viewer";
 
 export interface Alerts {
   companyId: string;
@@ -70,6 +68,23 @@ export interface AuditLog {
   entityType: string;
   id: Generated<string>;
   userId: string | null;
+}
+
+export interface Branches {
+  buildingNumber: string | null;
+  city: string | null;
+  code: string;
+  companyId: string;
+  createdAt: Generated<Timestamp>;
+  district: string | null;
+  id: Generated<string>;
+  isMain: Generated<boolean>;
+  name: string;
+  postalCode: string | null;
+  regionCode: string | null;
+  registrationNumber: string | null;
+  street: string | null;
+  updatedAt: Generated<Timestamp>;
 }
 
 export interface Companies {
@@ -131,6 +146,21 @@ export interface Documents {
   xmlSha256: Generated<Buffer>;
 }
 
+export interface FixSuggestions {
+  changes: Generated<Json>;
+  companyId: string;
+  createdAt: Generated<Timestamp>;
+  decidedAt: Timestamp | null;
+  decidedBy: string | null;
+  explanation: string;
+  id: Generated<string>;
+  invoiceId: string;
+  ruleCode: string;
+  source: string;
+  status: Generated<string>;
+  target: string;
+}
+
 export interface InvoiceLines {
   classificationCode: string | null;
   companyId: string;
@@ -155,6 +185,7 @@ export interface InvoiceLines {
 }
 
 export interface Invoices {
+  branchId: string;
   buyerSnapshot: Json | null;
   buyerType: PartyType;
   companyId: string;
@@ -189,7 +220,17 @@ export interface Invoices {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface Memberships {
+  branchId: string | null;
+  companyId: string;
+  createdAt: Generated<Timestamp>;
+  disabledAt: Timestamp | null;
+  role: UserRole;
+  userId: string;
+}
+
 export interface NumberSeries {
+  branchId: string;
   companyId: string;
   invoiceType: InvoiceType;
   nextNumber: Generated<Int8>;
@@ -210,6 +251,61 @@ export interface Products {
   unitCode: string;
   unitPrice: Numeric;
   updatedAt: Generated<Timestamp>;
+}
+
+export interface ReconciliationDifferences {
+  companyId: string;
+  field: string | null;
+  id: Generated<string>;
+  invoiceId: string | null;
+  kind: string;
+  number: string | null;
+  ours: string | null;
+  reconciliationId: string;
+  theirs: string | null;
+  uuid: string | null;
+}
+
+export interface Reconciliations {
+  companyId: string;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  fromDate: string;
+  id: Generated<string>;
+  matching: number;
+  ours: number;
+  source: string;
+  theirs: number;
+  toDate: string;
+}
+
+export interface ReplayFindings {
+  change: string;
+  companyId: string;
+  id: Generated<string>;
+  invoiceId: string;
+  level: RuleLevel;
+  message: string;
+  replayId: string;
+  ruleCode: string;
+}
+
+export interface Replays {
+  checked: Generated<number>;
+  claimedUntil: Timestamp | null;
+  companyId: string;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  error: string | null;
+  finishedAt: Timestamp | null;
+  fromDate: string;
+  id: Generated<string>;
+  lastDocumentId: string | null;
+  ruleDate: string;
+  ruleVersion: string;
+  status: Generated<string>;
+  toDate: string;
+  total: number;
 }
 
 export interface RequestKeys {
@@ -254,6 +350,7 @@ export interface Submissions {
 }
 
 export interface Units {
+  branchId: string;
   certificateExpiresAt: Timestamp | null;
   certificateRef: string | null;
   companyId: string;
@@ -266,28 +363,33 @@ export interface Units {
 }
 
 export interface Users {
-  companyId: string;
   createdAt: Generated<Timestamp>;
-  disabledAt: Timestamp | null;
   email: string;
   failedLogins: Generated<number>;
   fullName: string;
   id: Generated<string>;
+  lastCompanyId: string | null;
   lockedUntil: Timestamp | null;
   passwordHash: string;
-  role: UserRole;
 }
 
 export interface DB {
   alerts: Alerts;
   auditLog: AuditLog;
+  branches: Branches;
   companies: Companies;
   customers: Customers;
   documents: Documents;
+  fixSuggestions: FixSuggestions;
   invoiceLines: InvoiceLines;
   invoices: Invoices;
+  memberships: Memberships;
   numberSeries: NumberSeries;
   products: Products;
+  reconciliationDifferences: ReconciliationDifferences;
+  reconciliations: Reconciliations;
+  replayFindings: ReplayFindings;
+  replays: Replays;
   requestKeys: RequestKeys;
   ruleResults: RuleResults;
   submissions: Submissions;

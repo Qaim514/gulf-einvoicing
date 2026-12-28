@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 import { creditNoteInput, type InvoiceFields, invoiceInput, invoiceQuery } from '@gulf/contracts';
 import type { z } from 'zod';
-import { CurrentSession, type Session } from '../../common/session.js';
+import { BranchPeople, CurrentSession, type Session } from '../../common/session.js';
 import { Zod } from '../../common/zod.js';
 import { CreditNotesService } from '../credit-notes/credit-notes.service.js';
 import { ChecksService } from './checks.service.js';
@@ -23,6 +23,7 @@ import { IssueService } from './issue.service.js';
 
 const KEY = 'idempotency-key';
 
+@BranchPeople()
 @Controller('invoices')
 export class InvoicesController {
   constructor(

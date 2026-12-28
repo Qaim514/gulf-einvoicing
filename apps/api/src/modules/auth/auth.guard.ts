@@ -2,7 +2,7 @@ import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/com
 import { Reflector } from '@nestjs/core';
 import type { Role } from '@gulf/contracts';
 import { AppError } from '../../common/errors.js';
-import { type AppRequest, PUBLIC, ROLES } from '../../common/session.js';
+import { type AppRequest, BRANCH_PEOPLE, PUBLIC, ROLES } from '../../common/session.js';
 import { AuthService, SESSION_COOKIE } from './auth.service.js';
 
 @Injectable()
@@ -23,6 +23,8 @@ export class AuthGuard implements CanActivate {
       this.reflector.getAllAndOverride<Role[]>(ROLES, targets) ??
       (isRead ? ['owner', 'accountant', 'viewer'] : ['owner', 'accountant']);
     if (!allowed.includes(session.role)) throw new AppError(403, 'Your role does not allow this.');
+    if (session.branchId && !this.reflector.getAllAndOverride<boolean>(BRANCH_PEOPLE, targets))
+      throw new AppError(403, 'This is only for people who work with every branch.');
     request.session = session;
     return true;
   }

@@ -14,7 +14,7 @@ import { customerInput } from '@gulf/contracts';
 import { UAE_ADDRESS_SCHEME, uaeTin } from '@gulf/core';
 import type { z } from 'zod';
 import { RecordsService } from '../../common/records.service.js';
-import { CurrentSession, type Session } from '../../common/session.js';
+import { BranchPeople, CurrentSession, type Session } from '../../common/session.js';
 import { Zod } from '../../common/zod.js';
 import { Database } from '../../database/database.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -58,6 +58,7 @@ export class CustomersService extends RecordsService<'customers', Values> {
   }
 }
 
+@BranchPeople()
 @Controller('customers')
 export class CustomersController {
   constructor(private readonly customers: CustomersService) {}

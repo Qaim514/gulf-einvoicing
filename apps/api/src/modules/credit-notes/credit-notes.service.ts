@@ -33,7 +33,7 @@ export class CreditNotesService {
     };
     return this.db.transaction().execute((trx) =>
       this.keys.once(trx, request, async () => {
-        const { invoice: original, lines } = await this.reader.load(trx, session.companyId, originalId);
+        const { invoice: original, lines } = await this.reader.load(trx, session, originalId);
         if (original.type !== 'invoice')
           throw conflict('You can only correct an invoice, not a credit note.');
         if (original.status !== 'accepted')
@@ -69,6 +69,7 @@ export class CreditNotesService {
           trx,
           session,
           {
+            branchId: original.branchId,
             customerId: original.customerId,
             buyerType: original.buyerType,
             currency: original.currency,

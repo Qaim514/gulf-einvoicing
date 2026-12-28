@@ -65,10 +65,39 @@ export const registerInput = z.object({
   password,
 });
 export type RegisterInput = z.input<typeof registerInput>;
+export const newCompanyInput = registerInput.shape.company;
+
+/** Empty address fields mean: the address of the company. */
+export const branchInput = z.object({
+  name: text(60),
+  registrationNumber: optionalText(50),
+  ...addressFields,
+});
+export const newBranchInput = branchInput.extend({
+  /** Every invoice number of the branch starts with this, so it can never change. */
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9]{2,6}$/, 'Use 2 to 6 letters or digits, for example JED'),
+});
+export type BranchInput = z.input<typeof newBranchInput>;
 export const loginInput = z.object({ email, password: z.string().min(1).max(200) });
-export const userInput = z.object({ fullName: text(), email, password, role: z.enum(roles) });
+/** A person who already has an account keeps their own password. */
+export const userInput = z.object({
+  fullName: text(),
+  email,
+  password,
+  role: z.enum(roles),
+  /** Leave this empty to show every branch. */
+  branchId: optionalId,
+});
 export type UserInput = z.input<typeof userInput>;
-export const userChange = z.object({ role: z.enum(roles).optional(), disabled: z.boolean().optional() });
+export const userChange = z.object({
+  role: z.enum(roles).optional(),
+  branchId: optionalId.optional(),
+  disabled: z.boolean().optional(),
+});
 
 export const customerInput = z.object({
   type: z.enum(['business', 'consumer']),
@@ -136,6 +165,8 @@ export const lineInput = z.object({
 export type LineFields = z.input<typeof lineInput>;
 
 export const invoiceInput = z.object({
+  /** Leave this out for the main branch. */
+  branchId: optionalId,
   customerId: optionalId,
   buyerType: z.enum(['business', 'consumer']).default('business'),
   currency: z
@@ -175,6 +206,7 @@ export const invoiceStatuses = ['draft', 'issued', 'accepted', 'rejected'] as co
 export const invoiceQuery = z.object({
   search: z.string().trim().max(100).optional(),
   status: z.enum(invoiceStatuses).optional(),
+  branchId: z.uuid().optional(),
   type: z.enum(['invoice', 'credit_note']).optional(),
   from: date.optional(),
   to: date.optional(),
@@ -190,6 +222,7 @@ export const PAYMENT_MEANS = [
 /** ZATCA shows a one-time password in its portal. The developer sandbox takes any 6 digits. */
 export const sandboxUnitInput = z.object({
   name: text(64),
+  branchId: optionalId,
   otp: z.string().regex(/^\d{6}$/, 'The one-time password has 6 digits'),
 });
 export const pageQuery = z.object({ page: z.coerce.number().int().min(1).default(1) });

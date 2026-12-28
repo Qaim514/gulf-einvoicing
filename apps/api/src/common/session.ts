@@ -7,6 +7,9 @@ import type { Request } from 'express';
 export interface Session {
   userId: string;
   companyId: string;
+  companyName: string;
+  /** Set for a person who works in one branch only. They see nothing of the others. */
+  branchId: string | null;
   country: Country;
   role: Role;
   email: string;
@@ -19,7 +22,13 @@ export const CurrentSession = createParamDecorator((_: unknown, context: Executi
 });
 export const PUBLIC = 'public';
 export const ROLES = 'roles';
+export const BRANCH_PEOPLE = 'branch-people';
 /** No login needed. */
 export const Public = () => SetMetadata(PUBLIC, true);
 /** Without this, everyone can read, and owners and accountants can change things. */
 export const Roles = (...allowed: Role[]) => SetMetadata(ROLES, allowed);
+/**
+ * Also open to people who work in one branch. Without this they are refused, so a new
+ * route can never show them the whole company by mistake. The route must look at branchId.
+ */
+export const BranchPeople = () => SetMetadata(BRANCH_PEOPLE, true);

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { canMove, dec, hasErrors, type InvoiceModel, localDateTime, sendDeadline, sum } from '@gulf/core';
 import type { Selectable } from 'kysely';
-import { AppError, conflict } from '../../common/errors.js';
+import { AppError, conflict, notFound } from '../../common/errors.js';
 import { RequestKeys } from '../../common/request-keys.js';
 import type { Session } from '../../common/session.js';
 import { Database, type Trx } from '../../database/database.js';
@@ -66,14 +66,16 @@ export class IssueService {
 
   private async run(session: Session, id: string, key: string): Promise<IssueAnswer> {
     const request = { companyId: session.companyId, action: 'invoices.issue', key, content: { id } };
-    const invoice = await this.db
+    let query = this.db
       .selectFrom('invoices')
       .select(['status', 'updatedAt'])
       .where('companyId', '=', session.companyId)
-      .where('id', '=', id)
-      .executeTakeFirst();
+      .where('id', '=', id);
+    if (session.branchId) query = query.where('branchId', '=', session.branchId);
+    const invoice = await query.executeTakeFirst();
+    if (!invoice) throw notFound('The invoice');
     // The official files take a moment, so they run before any row is locked.
-    if (invoice && canMove(invoice.status, 'issued')) {
+    if (canMove(invoice.status, 'issued')) {
       const { result } = await this.checks.check(session, id);
       if (!result.ok)
         throw new AppError(422, 'Fix these mistakes before you send the invoice.', {
@@ -83,7 +85,7 @@ export class IssueService {
     const answer = await this.db
       .transaction()
       .execute((trx) =>
-        this.keys.once(trx, request, () => this.issueInside(trx, session, id, invoice?.updatedAt)),
+        this.keys.once(trx, request, () => this.issueInside(trx, session, id, invoice.updatedAt)),
       );
     await this.queue.wake(answer.documentId);
     return answer;
@@ -93,12 +95,12 @@ export class IssueService {
     trx: Trx,
     session: Session,
     id: string,
-    checkedVersion: Date | undefined,
+    checkedVersion: Date,
   ): Promise<IssueAnswer> {
-    const full = await this.reader.load(trx, session.companyId, id, { lock: true });
+    const full = await this.reader.load(trx, session, id, { lock: true });
     const { invoice, original } = full;
     if (!canMove(invoice.status, 'issued')) throw conflict('This invoice is already issued.');
-    if (invoice.updatedAt.getTime() !== checkedVersion?.getTime())
+    if (invoice.updatedAt.getTime() !== checkedVersion.getTime())
       throw conflict('Someone changed this invoice a moment ago. Look at it again, then send it.');
     if (original) await this.refuseTooMuchCredit(trx, invoice, original);
 
@@ -109,10 +111,10 @@ export class IssueService {
     if (hasErrors(findings))
       throw new AppError(422, 'Fix these mistakes before you send the invoice.', { findings });
 
-    const number = invoice.number ?? (await this.takeNumber(trx, session.companyId, invoice.type));
+    const number = invoice.number ?? (await this.takeNumber(trx, invoice.branchId, invoice.type));
     const model: InvoiceModel = { ...draft, number };
     const unit =
-      model.country === 'SA' ? await this.units.pick(trx, session.companyId, { lock: true }) : null;
+      model.country === 'SA' ? await this.units.pick(trx, invoice.branchId, { lock: true }) : null;
     const built = await this.builder.build(model, unit);
     // The supply date of a credit note is the old one, so its own time starts on the issue date.
     const supplyDate = model.type === 'credit_note' ? model.issueDate : (model.supplyDate ?? model.issueDate);
@@ -175,11 +177,11 @@ export class IssueService {
   }
 
   /** The row lock makes the next request wait. If this one fails, the number is given back. */
-  private async takeNumber(trx: Trx, companyId: string, type: 'invoice' | 'credit_note'): Promise<string> {
+  private async takeNumber(trx: Trx, branchId: string, type: 'invoice' | 'credit_note'): Promise<string> {
     const series = await trx
       .updateTable('numberSeries')
       .set((eb) => ({ nextNumber: eb('nextNumber', '+', '1') }))
-      .where('companyId', '=', companyId)
+      .where('branchId', '=', branchId)
       .where('invoiceType', '=', type)
       .returning(['prefix', 'nextNumber'])
       .executeTakeFirstOrThrow();

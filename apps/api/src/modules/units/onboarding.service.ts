@@ -7,6 +7,7 @@ import {
   FIRST_HASH,
   type InvoiceModel,
   localDateTime,
+  type Party,
   readCertificate,
   signSaudiXml,
 } from '@gulf/core';
@@ -16,7 +17,8 @@ import type { Session } from '../../common/session.js';
 import { Config } from '../../config/config.js';
 import { Database } from '../../database/database.js';
 import { AuditService } from '../audit/audit.service.js';
-import { toParty } from '../invoices/invoice-reader.js';
+import { BranchesService } from '../companies/branches.service.js';
+import { sellerOf } from '../invoices/invoice-reader.js';
 import { ZatcaClient, type ZatcaLogin } from '../submissions/zatca.client.js';
 import { createCsr } from './keys.js';
 import { SecretStore } from './secret-store.js';
@@ -37,6 +39,7 @@ export class OnboardingService {
     private readonly config: Config,
     private readonly db: Database,
     private readonly secrets: SecretStore,
+    private readonly branches: BranchesService,
     private readonly audit: AuditService,
   ) {}
 
@@ -54,18 +57,24 @@ export class OnboardingService {
       .where('name', '=', input.name)
       .executeTakeFirst();
     if (taken) throw conflict('You already have a unit with this name.');
+    const branch = await this.db
+      .selectFrom('branches')
+      .selectAll()
+      .where('id', '=', await this.branches.choose(this.db, session, input.branchId))
+      .executeTakeFirstOrThrow();
+    const seller = sellerOf(company, branch);
 
     const { privateKeyPem, csrPem } = await createCsr({
       legalName: company.legalName,
       taxNumber: company.taxNumber,
       unitName: input.name,
       unitId: randomUUID(),
-      address: [company.buildingNumber, company.street, company.city].filter(Boolean).join(' '),
+      address: [seller.buildingNumber, seller.street, seller.city].filter(Boolean).join(' '),
     });
     const first = await this.ask('/compliance', { csr: Buffer.from(csrPem).toString('base64') }, undefined, {
       otp: input.otp,
     });
-    await this.sendSamples(first, privateKeyPem, company);
+    await this.sendSamples(first, privateKeyPem, seller);
     const final = await this.ask(
       '/production/csids',
       { compliance_request_id: String(first.requestID) },
@@ -84,12 +93,13 @@ export class OnboardingService {
         .insertInto('units')
         .values({
           companyId: session.companyId,
+          branchId: branch.id,
           name: input.name,
           mode: 'sandbox',
           certificateRef,
           certificateExpiresAt: readCertificate(certificatePem).expiresAt,
         })
-        .returning(['id', 'name', 'mode', 'lastCounter', 'certificateExpiresAt'])
+        .returning(['id', 'branchId', 'name', 'mode', 'lastCounter', 'certificateExpiresAt'])
         .executeTakeFirstOrThrow();
       await this.audit.record(trx, {
         companyId: session.companyId,
@@ -137,11 +147,7 @@ export class OnboardingService {
   }
 
   /** One invoice and one credit note for a business, and the same for a consumer. */
-  private async sendSamples(
-    first: Issued,
-    privateKeyPem: string,
-    company: Parameters<typeof toParty>[0],
-  ): Promise<void> {
+  private async sendSamples(first: Issued, privateKeyPem: string, seller: Party): Promise<void> {
     const now = localDateTime('SA', new Date());
     const work = calculate([
       {
@@ -155,7 +161,6 @@ export class OnboardingService {
         taxRate: '15.00',
       },
     ]);
-    const seller = toParty(company);
     let previousHash = FIRST_HASH;
     let counter = 0;
     for (const buyerType of ['business', 'consumer'] as const)

@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import type { registerInput, userInput, userChange } from '@gulf/contracts';
+import type { newCompanyInput, registerInput, userChange, userInput } from '@gulf/contracts';
 import { jwtVerify, SignJWT } from 'jose';
 import type { z } from 'zod';
-import { AppError, notFound } from '../../common/errors.js';
+import { AppError, conflict, notFound } from '../../common/errors.js';
 import type { Session } from '../../common/session.js';
 import { Config } from '../../config/config.js';
-import { Database } from '../../database/database.js';
+import { Database, type Trx } from '../../database/database.js';
 import { AuditService } from '../audit/audit.service.js';
 import { CompaniesService } from '../companies/companies.service.js';
 import { checkPassword, hashPassword } from './password.js';
@@ -31,40 +31,52 @@ export class AuthService {
   /** Opens an account: one company and its owner. */
   async register(input: z.output<typeof registerInput>): Promise<string> {
     const passwordHash = await hashPassword(input.password);
-    const { company, user } = await this.db.transaction().execute(async (trx) => {
-      const company = await this.companies.create(trx, input.company);
+    const { userId, companyId } = await this.db.transaction().execute(async (trx) => {
       const user = await trx
         .insertInto('users')
-        .values({
-          companyId: company.id,
-          email: input.email,
-          fullName: input.fullName,
-          passwordHash,
-          role: 'owner',
-        })
-        .returning(['id'])
+        .values({ email: input.email, fullName: input.fullName, passwordHash })
+        .returning('id')
         .executeTakeFirstOrThrow();
-      await this.audit.record(trx, {
-        companyId: company.id,
-        userId: user.id,
-        action: 'company.created',
-        entityType: 'company',
-        entityId: company.id,
-        after: { legalName: company.legalName, country: company.country },
-      });
-      return { company, user };
+      return { userId: user.id, companyId: await this.addOwnCompany(trx, user.id, input.company) };
     });
-    return this.createToken(user.id, company.id);
+    return this.createToken(userId, companyId);
+  }
+
+  /** Another company for a person who is logged in. Nothing is shared between the two. */
+  async addCompany(session: Session, input: z.output<typeof newCompanyInput>): Promise<string> {
+    const companyId = await this.db
+      .transaction()
+      .execute((trx) => this.addOwnCompany(trx, session.userId, input));
+    return this.createToken(session.userId, companyId);
+  }
+
+  private async addOwnCompany(
+    trx: Trx,
+    userId: string,
+    input: z.output<typeof newCompanyInput>,
+  ): Promise<string> {
+    const company = await this.companies.create(trx, input);
+    await trx.insertInto('memberships').values({ companyId: company.id, userId, role: 'owner' }).execute();
+    await trx.updateTable('users').set({ lastCompanyId: company.id }).where('id', '=', userId).execute();
+    await this.audit.record(trx, {
+      companyId: company.id,
+      userId,
+      action: 'company.created',
+      entityType: 'company',
+      entityId: company.id,
+      after: { legalName: company.legalName, country: company.country },
+    });
+    return company.id;
   }
 
   async login(email: string, password: string): Promise<string> {
     const user = await this.db
       .selectFrom('users')
-      .select(['id', 'companyId', 'passwordHash', 'disabledAt', 'failedLogins', 'lockedUntil'])
+      .select(['id', 'passwordHash', 'failedLogins', 'lockedUntil', 'lastCompanyId'])
       .where((eb) => eb(eb.fn('lower', ['email']), '=', email))
       .executeTakeFirst();
     const refused = new AppError(401, 'The email or password is wrong.');
-    if (!user || user.disabledAt) {
+    if (!user) {
       await hashPassword(password); // Takes as long as a real check, so it does not reveal who has an account.
       throw refused;
     }
@@ -83,12 +95,38 @@ export class AuthService {
         .execute();
       throw refused;
     }
+    const memberships = await this.listCompanies(user.id);
+    const company = memberships.find((one) => one.id === user.lastCompanyId) ?? memberships[0];
+    if (!company) throw refused;
     await this.db
       .updateTable('users')
       .set({ failedLogins: 0, lockedUntil: null })
       .where('id', '=', user.id)
       .execute();
-    return this.createToken(user.id, user.companyId);
+    return this.createToken(user.id, company.id);
+  }
+
+  /** The companies that a person may open, by name. */
+  listCompanies(userId: string) {
+    return this.db
+      .selectFrom('memberships')
+      .innerJoin('companies', 'companies.id', 'memberships.companyId')
+      .select(['companies.id', 'companies.legalName', 'companies.country', 'memberships.role'])
+      .where('memberships.userId', '=', userId)
+      .where('memberships.disabledAt', 'is', null)
+      .orderBy('companies.legalName')
+      .execute();
+  }
+
+  async openCompany(session: Session, companyId: string): Promise<string> {
+    const memberships = await this.listCompanies(session.userId);
+    if (!memberships.some((one) => one.id === companyId)) throw notFound('The company');
+    await this.db
+      .updateTable('users')
+      .set({ lastCompanyId: companyId })
+      .where('id', '=', session.userId)
+      .execute();
+    return this.createToken(session.userId, companyId);
   }
 
   private createToken(userId: string, companyId: string): Promise<string> {
@@ -100,86 +138,121 @@ export class AuthService {
       .sign(this.secret);
   }
 
-  /** Reads the role from the database each time, so a removed user loses access at once. */
+  /** Reads the membership from the database each time, so a removed person loses access at once. */
   async readSession(token: string | undefined): Promise<Session | null> {
     if (!token) return null;
+    let payload: { sub?: string; companyId?: unknown };
     try {
-      const { payload } = await jwtVerify(token, this.secret, { algorithms: ['HS256'] });
-      const row = await this.db
-        .selectFrom('users')
-        .innerJoin('companies', 'companies.id', 'users.companyId')
-        .select([
-          'users.id as userId',
-          'users.companyId',
-          'users.role',
-          'users.email',
-          'users.fullName',
-          'companies.country',
-        ])
-        .where('users.id', '=', payload.sub!)
-        .where('users.companyId', '=', payload['companyId'] as string)
-        .where('users.disabledAt', 'is', null)
-        .executeTakeFirst();
-      return (row as Session | undefined) ?? null;
+      ({ payload } = await jwtVerify(token, this.secret, { algorithms: ['HS256'] }));
     } catch {
       return null;
     }
+    return this.findSession(payload.sub!, payload.companyId as string);
+  }
+
+  async findSession(userId: string, companyId: string): Promise<Session | null> {
+    const row = await this.db
+      .selectFrom('memberships')
+      .innerJoin('users', 'users.id', 'memberships.userId')
+      .innerJoin('companies', 'companies.id', 'memberships.companyId')
+      .select([
+        'memberships.userId',
+        'memberships.companyId',
+        'memberships.branchId',
+        'memberships.role',
+        'users.email',
+        'users.fullName',
+        'companies.country',
+        'companies.legalName as companyName',
+      ])
+      .where('memberships.userId', '=', userId)
+      .where('memberships.companyId', '=', companyId)
+      .where('memberships.disabledAt', 'is', null)
+      .executeTakeFirst();
+    return (row as Session | undefined) ?? null;
   }
 
   listUsers(session: Session) {
     return this.db
-      .selectFrom('users')
-      .select(['id', 'email', 'fullName', 'role', 'disabledAt', 'createdAt'])
-      .where('companyId', '=', session.companyId)
-      .orderBy('createdAt')
+      .selectFrom('memberships')
+      .innerJoin('users', 'users.id', 'memberships.userId')
+      .select([
+        'users.id',
+        'users.email',
+        'users.fullName',
+        'memberships.role',
+        'memberships.branchId',
+        'memberships.disabledAt',
+        'memberships.createdAt',
+      ])
+      .where('memberships.companyId', '=', session.companyId)
+      .orderBy('memberships.createdAt')
       .execute();
   }
 
+  /** Adds a person to this company. Someone who already has an account keeps their password. */
   async addUser(session: Session, input: z.output<typeof userInput>) {
+    if (input.role === 'owner' && input.branchId) throw conflict('An owner always sees every branch.');
     const passwordHash = await hashPassword(input.password);
     return this.db.transaction().execute(async (trx) => {
-      const user = await trx
-        .insertInto('users')
+      const known = await trx
+        .selectFrom('users')
+        .select(['id', 'email', 'fullName'])
+        .where((eb) => eb(eb.fn('lower', ['email']), '=', input.email))
+        .executeTakeFirst();
+      const user =
+        known ??
+        (await trx
+          .insertInto('users')
+          .values({ email: input.email, fullName: input.fullName, passwordHash })
+          .returning(['id', 'email', 'fullName'])
+          .executeTakeFirstOrThrow());
+      const membership = await trx
+        .insertInto('memberships')
         .values({
           companyId: session.companyId,
-          email: input.email,
-          fullName: input.fullName,
+          userId: user.id,
           role: input.role,
-          passwordHash,
+          branchId: input.branchId,
         })
-        .returning(['id', 'email', 'fullName', 'role', 'disabledAt', 'createdAt'])
-        .executeTakeFirstOrThrow();
+        .onConflict((already) => already.doNothing())
+        .returning(['role', 'branchId', 'disabledAt', 'createdAt'])
+        .executeTakeFirst();
+      if (!membership) throw conflict('This person is already in the company.');
       await this.audit.record(trx, {
         companyId: session.companyId,
         userId: session.userId,
         action: 'user.created',
         entityType: 'user',
         entityId: user.id,
-        after: { email: user.email, role: user.role },
+        after: { email: user.email, role: input.role, branchId: input.branchId },
       });
-      return user;
+      return { ...user, ...membership, hadAccount: Boolean(known) };
     });
   }
 
   async changeUser(session: Session, id: string, change: z.output<typeof userChange>) {
-    if (id === session.userId) throw new AppError(409, 'You cannot change your own role or access.');
+    if (id === session.userId) throw conflict('You cannot change your own role or access.');
     return this.db.transaction().execute(async (trx) => {
       const before = await trx
-        .selectFrom('users')
-        .select(['id', 'email', 'role', 'disabledAt'])
+        .selectFrom('memberships')
+        .select(['userId as id', 'role', 'branchId', 'disabledAt'])
         .where('companyId', '=', session.companyId)
-        .where('id', '=', id)
+        .where('userId', '=', id)
         .forUpdate()
         .executeTakeFirst();
       if (!before) throw notFound('The user');
+      const role = change.role ?? before.role;
       const after = await trx
-        .updateTable('users')
+        .updateTable('memberships')
         .set({
-          role: change.role ?? before.role,
+          role,
+          branchId: role === 'owner' ? null : change.branchId === undefined ? before.branchId : change.branchId,
           disabledAt: change.disabled === undefined ? before.disabledAt : change.disabled ? new Date() : null,
         })
-        .where('id', '=', id)
-        .returning(['id', 'email', 'role', 'disabledAt'])
+        .where('companyId', '=', session.companyId)
+        .where('userId', '=', id)
+        .returning(['userId as id', 'role', 'branchId', 'disabledAt'])
         .executeTakeFirstOrThrow();
       await this.audit.record(trx, {
         companyId: session.companyId,

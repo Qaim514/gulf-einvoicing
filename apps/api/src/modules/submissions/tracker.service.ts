@@ -152,12 +152,14 @@ export class TrackerService {
   /** "Send again now": the same file goes again, without waiting for its turn. */
   async retryNow(session: Session, documentId: string): Promise<{ ok: true }> {
     await this.db.transaction().execute(async (trx) => {
-      const document = await trx
+      let query = trx
         .selectFrom('documents')
-        .select(['id', 'invoiceId'])
-        .where('companyId', '=', session.companyId)
-        .where('id', '=', documentId)
-        .executeTakeFirst();
+        .innerJoin('invoices', 'invoices.id', 'documents.invoiceId')
+        .select(['documents.id', 'documents.invoiceId'])
+        .where('documents.companyId', '=', session.companyId)
+        .where('documents.id', '=', documentId);
+      if (session.branchId) query = query.where('invoices.branchId', '=', session.branchId);
+      const document = await query.executeTakeFirst();
       if (!document) throw notFound('The document');
       const changed = await trx
         .updateTable('submissions')

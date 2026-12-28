@@ -12,7 +12,7 @@ export class DocumentsService {
   constructor(private readonly db: Database) {}
 
   private async find(session: Session, id: string) {
-    const document = await this.db
+    let query = this.db
       .selectFrom('documents')
       .innerJoin('invoices', 'invoices.id', 'documents.invoiceId')
       .innerJoin('companies', 'companies.id', 'documents.companyId')
@@ -28,8 +28,9 @@ export class DocumentsService {
         'companies.legalNameAr',
       ])
       .where('documents.companyId', '=', session.companyId)
-      .where('documents.id', '=', id)
-      .executeTakeFirst();
+      .where('documents.id', '=', id);
+    if (session.branchId) query = query.where('invoices.branchId', '=', session.branchId);
+    const document = await query.executeTakeFirst();
     if (!document) throw notFound('The document');
     return document;
   }

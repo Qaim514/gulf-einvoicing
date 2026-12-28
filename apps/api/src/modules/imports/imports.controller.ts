@@ -1,8 +1,9 @@
 import { Body, Controller, Get, Header, HttpCode, Post } from '@nestjs/common';
 import { AppError } from '../../common/errors.js';
-import { CurrentSession, type Session } from '../../common/session.js';
+import { BranchPeople, CurrentSession, type Session } from '../../common/session.js';
 import { IMPORT_COLUMNS, ImportsService } from './imports.service.js';
 
+@BranchPeople()
 @Controller('imports')
 export class ImportsController {
   constructor(private readonly imports: ImportsService) {}
@@ -20,6 +21,6 @@ export class ImportsController {
   @Header('content-type', 'text/csv')
   @Header('content-disposition', 'attachment; filename="invoices.csv"')
   template() {
-    return `${IMPORT_COLUMNS.join(',')}\n1001,,consumer,,,,,10,Coffee beans 1 kg,goods,2,H87,85.00,,S,,\n`;
+    return `${IMPORT_COLUMNS.join(',')}\n1001,,,consumer,,,,,10,Coffee beans 1 kg,goods,2,H87,85.00,,S,,\n`;
   }
 }

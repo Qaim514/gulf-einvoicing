@@ -1,8 +1,8 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Res } from '@nestjs/common';
-import { loginInput, registerInput, userChange, userInput } from '@gulf/contracts';
+import { loginInput, newCompanyInput, registerInput, userChange, userInput } from '@gulf/contracts';
 import type { Response } from 'express';
 import type { z } from 'zod';
-import { CurrentSession, Public, Roles, type Session } from '../../common/session.js';
+import { BranchPeople, CurrentSession, Public, Roles, type Session } from '../../common/session.js';
 import { Zod } from '../../common/zod.js';
 import { Config } from '../../config/config.js';
 import { AuthService, SESSION_COOKIE, SESSION_HOURS } from './auth.service.js';
@@ -51,9 +51,40 @@ export class AuthController {
     return { ok: true };
   }
 
+  @BranchPeople()
   @Get('auth/me')
   me(@CurrentSession() session: Session) {
     return session;
+  }
+
+  @BranchPeople()
+  @Get('companies')
+  companies(@CurrentSession() session: Session) {
+    return this.auth.listCompanies(session.userId);
+  }
+
+  /** Any person can start a company of their own, whatever their role is in this one. */
+  @BranchPeople()
+  @Roles('owner', 'accountant', 'viewer')
+  @Post('companies')
+  async addCompany(
+    @CurrentSession() session: Session,
+    @Body(new Zod(newCompanyInput)) input: z.output<typeof newCompanyInput>,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return this.start(response, await this.auth.addCompany(session, input));
+  }
+
+  @BranchPeople()
+  @Roles('owner', 'accountant', 'viewer')
+  @HttpCode(200)
+  @Post('companies/:id/open')
+  async openCompany(
+    @CurrentSession() session: Session,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return this.start(response, await this.auth.openCompany(session, id));
   }
 
   @Get('users')

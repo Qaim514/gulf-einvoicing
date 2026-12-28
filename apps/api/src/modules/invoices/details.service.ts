@@ -35,7 +35,7 @@ export class DetailsService {
 
   /** Everything the details page shows, with one timeline that explains what happened. */
   async get(session: Session, id: string) {
-    const full = await this.reader.load(this.db, session.companyId, id);
+    const full = await this.reader.load(this.db, session, id);
     const [documents, submissions, findings, history, creditNotes] = await Promise.all([
       this.db
         .selectFrom('documents')

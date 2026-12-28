@@ -8,6 +8,7 @@ import { RequestKeys } from '../../common/request-keys.js';
 import type { Session } from '../../common/session.js';
 import { Database, type Trx } from '../../database/database.js';
 import { AuditService } from '../audit/audit.service.js';
+import { BranchesService } from '../companies/branches.service.js';
 import { InvoiceReader } from './invoice-reader.js';
 
 @Injectable()
@@ -15,6 +16,7 @@ export class InvoicesService {
   constructor(
     private readonly db: Database,
     private readonly reader: InvoiceReader,
+    private readonly branches: BranchesService,
     private readonly keys: RequestKeys,
     private readonly audit: AuditService,
   ) {}
@@ -30,7 +32,7 @@ export class InvoicesService {
   }
 
   private fields(country: Country, input: InvoiceFields) {
-    const { lines: _, ...fields } = input;
+    const { lines: _, branchId: __, ...fields } = input;
     return {
       ...fields,
       currency: input.currency ?? LOCAL_CURRENCY[country],
@@ -69,6 +71,7 @@ export class InvoicesService {
         ...credit,
         type: credit ? 'credit_note' : 'invoice',
         companyId: session.companyId,
+        branchId: await this.branches.choose(trx, session, input.branchId),
         createdBy: session.userId,
       })
       .returning(['id', 'type', 'grandTotal', 'currency'])
@@ -106,7 +109,7 @@ export class InvoicesService {
   /** A draft can change freely. A rejected invoice can be fixed, but keeps its number. */
   update(session: Session, id: string, input: InvoiceFields): Promise<{ id: string }> {
     return this.db.transaction().execute(async (trx) => {
-      const { invoice, lines } = await this.reader.load(trx, session.companyId, id, { lock: true });
+      const { invoice, lines } = await this.reader.load(trx, session, id, { lock: true });
       if (!canEdit(invoice.status))
         throw conflict('An issued invoice cannot be changed. Make a credit note to correct it.');
       const fixed =
@@ -121,10 +124,16 @@ export class InvoicesService {
       const values = { ...input, ...fixed };
       const worked = this.work(session.country, values, invoice.issueDate);
       this.refuseNegativeLines(worked.lines);
+      // The number of a rejected invoice and the original of a credit note both belong to one branch.
+      const canMoveBranch = invoice.status === 'draft' && invoice.type === 'invoice';
+      const branchId =
+        canMoveBranch && input.branchId
+          ? await this.branches.choose(trx, session, input.branchId)
+          : invoice.branchId;
       await this.saveLines(trx, session.companyId, id, worked.lines);
       const after = await trx
         .updateTable('invoices')
-        .set({ ...this.fields(session.country, values), ...worked.totals, updatedAt: new Date() })
+        .set({ ...this.fields(session.country, values), ...worked.totals, branchId, updatedAt: new Date() })
         .where('id', '=', id)
         .returningAll()
         .executeTakeFirstOrThrow();
@@ -143,7 +152,7 @@ export class InvoicesService {
 
   remove(session: Session, id: string): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
-      const { invoice, lines } = await this.reader.load(trx, session.companyId, id, { lock: true });
+      const { invoice, lines } = await this.reader.load(trx, session, id, { lock: true });
       if (invoice.status !== 'draft') throw conflict('Only a draft can be deleted.');
       await trx.deleteFrom('invoices').where('id', '=', id).execute();
       await this.audit.record(trx, {
@@ -161,7 +170,10 @@ export class InvoicesService {
     let rows = this.db
       .selectFrom('invoices')
       .leftJoin('customers', 'customers.id', 'invoices.customerId')
+      .innerJoin('branches', 'branches.id', 'invoices.branchId')
       .where('invoices.companyId', '=', session.companyId);
+    const branchId = session.branchId ?? query.branchId;
+    if (branchId) rows = rows.where('invoices.branchId', '=', branchId);
     if (query.status) rows = rows.where('invoices.status', '=', query.status);
     if (query.type) rows = rows.where('invoices.type', '=', query.type);
     if (query.from) rows = rows.where('invoices.issueDate', '>=', query.from);
@@ -188,6 +200,7 @@ export class InvoicesService {
           'invoices.sendDeadlineAt',
           'invoices.createdAt',
           'customers.legalName as customerName',
+          'branches.name as branchName',
         ])
         .select(
           // The newest try says whether an issued invoice is waiting, on its way or silent.

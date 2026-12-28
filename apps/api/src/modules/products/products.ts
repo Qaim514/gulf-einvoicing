@@ -13,7 +13,7 @@ import {
 import { productInput } from '@gulf/contracts';
 import type { z } from 'zod';
 import { RecordsService } from '../../common/records.service.js';
-import { CurrentSession, type Session } from '../../common/session.js';
+import { BranchPeople, CurrentSession, type Session } from '../../common/session.js';
 import { Zod } from '../../common/zod.js';
 import { Database } from '../../database/database.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -31,6 +31,7 @@ export class ProductsService extends RecordsService<'products', Values> {
   }
 }
 
+@BranchPeople()
 @Controller('products')
 export class ProductsController {
   constructor(private readonly products: ProductsService) {}

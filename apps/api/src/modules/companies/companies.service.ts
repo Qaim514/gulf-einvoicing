@@ -1,18 +1,18 @@
 import { Injectable } from '@nestjs/common';
-import type { companyInput, registerInput } from '@gulf/contracts';
+import type { companyInput, newCompanyInput } from '@gulf/contracts';
 import { isSaudiTaxNumber, isUaeTaxNumber, type Country } from '@gulf/core';
 import type { z } from 'zod';
 import { AppError } from '../../common/errors.js';
 import type { Session } from '../../common/session.js';
-import { Database, type Db } from '../../database/database.js';
+import { Database, type Trx } from '../../database/database.js';
 import { AuditService } from '../audit/audit.service.js';
-import { UnitsService } from '../units/units.service.js';
+import { BranchesService } from './branches.service.js';
 
 @Injectable()
 export class CompaniesService {
   constructor(
     private readonly db: Database,
-    private readonly units: UnitsService,
+    private readonly branches: BranchesService,
     private readonly audit: AuditService,
   ) {}
 
@@ -26,17 +26,22 @@ export class CompaniesService {
     throw new AppError(400, message, { problems: [{ field: 'taxNumber', message }] });
   }
 
-  async create(db: Db, input: z.output<typeof registerInput>['company']) {
+  /** A new company starts with one main branch. */
+  async create(trx: Trx, input: z.output<typeof newCompanyInput>) {
     this.checkTaxNumber(input.country, input.taxNumber);
-    const company = await db.insertInto('companies').values(input).returningAll().executeTakeFirstOrThrow();
-    await db
-      .insertInto('numberSeries')
-      .values([
-        { companyId: company.id, invoiceType: 'invoice', prefix: 'INV-' },
-        { companyId: company.id, invoiceType: 'credit_note', prefix: 'CN-' },
-      ])
-      .execute();
-    if (input.country === 'SA') await this.units.createTestUnit(db, company.id, company.legalName);
+    const company = await trx.insertInto('companies').values(input).returningAll().executeTakeFirstOrThrow();
+    await this.branches.insert(trx, company, {
+      name: 'Main',
+      code: 'MAIN',
+      isMain: true,
+      registrationNumber: null,
+      street: null,
+      buildingNumber: null,
+      district: null,
+      city: null,
+      regionCode: null,
+      postalCode: null,
+    });
     return company;
   }
 

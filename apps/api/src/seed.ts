@@ -107,12 +107,14 @@ for (const demo of DEMOS) {
     email: `accountant@${demo.name}.example`,
     password,
     role: 'accountant',
+    branchId: null,
   });
   await auth.addUser(session, {
     fullName: 'Demo Viewer',
     email: `viewer@${demo.name}.example`,
     password,
     role: 'viewer',
+    branchId: null,
   });
   const customers: { id: string }[] = [];
   for (const customer of demo.customers)

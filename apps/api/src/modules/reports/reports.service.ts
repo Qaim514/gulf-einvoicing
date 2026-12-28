@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { sql } from 'kysely';
+import { type RawBuilder, sql } from 'kysely';
 import type { Session } from '../../common/session.js';
 import { Config } from '../../config/config.js';
 import { Database } from '../../database/database.js';
@@ -13,6 +13,10 @@ export interface AttentionItem {
   sendDeadlineAt: Date | null;
   tries: number;
 }
+
+/** Keeps a person who works in one branch away from the others. */
+const inBranch = (session: Session, column: RawBuilder<unknown>) =>
+  session.branchId ? sql`and ${column} = ${session.branchId}` : sql``;
 
 @Injectable()
 export class ReportsService {
@@ -38,7 +42,7 @@ export class ReportsService {
       left join customers c on c.id = i.customer_id
       left join lateral (select id from documents where invoice_id = i.id order by created_at desc limit 1) d on true
       left join lateral (select count(*) filter (where result = 'no_reply') as tries from submissions where document_id = d.id) t on true
-      where i.company_id = ${session.companyId} and i.status in ('issued', 'rejected')
+      where i.company_id = ${session.companyId} ${inBranch(session, sql.ref('i.branch_id'))} and i.status in ('issued', 'rejected')
         and (i.status = 'rejected' or t.tries > 0
           or i.send_deadline_at < now() + ${this.config.DEADLINE_ALERT_HOURS} * interval '1 hour')
       order by i.send_deadline_at nulls last, i.created_at
@@ -52,6 +56,7 @@ export class ReportsService {
         .selectFrom('invoices')
         .select((eb) => ['status', eb.fn.countAll<string>().as('count')])
         .where('companyId', '=', session.companyId)
+        .$if(Boolean(session.branchId), (query) => query.where('branchId', '=', session.branchId!))
         .groupBy('status')
         .execute(),
       // Everything that still has a time limit, for the line on the dashboard.
@@ -59,6 +64,7 @@ export class ReportsService {
         .selectFrom('invoices')
         .select(['id', 'number', 'status', 'sendDeadlineAt'])
         .where('companyId', '=', session.companyId)
+        .$if(Boolean(session.branchId), (query) => query.where('branchId', '=', session.branchId!))
         .where('status', 'in', ['issued', 'rejected'])
         .where('sendDeadlineAt', 'is not', null)
         .orderBy('sendDeadlineAt')
