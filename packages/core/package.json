@@ -1,0 +1,27 @@
+{
+  "name": "@gulf/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@xmldom/xmldom": "^0.9.12",
+    "decimal.js": "^10.6.0",
+    "xml-crypto": "^6.4.0"
+  },
+  "devDependencies": {
+    "fast-check": "^5.0.1",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,90 @@
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { describe, expect, test } from 'vitest';
+import {
+  buildSaudiXml,
+  decodeQr,
+  FIRST_HASH,
+  inspectSaudiXml,
+  signSaudiXml,
+  verifyChain,
+  type StoredDocument,
+} from '../src/index.js';
+import { saudiInvoice, testKey } from './fixtures.js';
+
+const key = testKey();
+
+/** Makes a real chain of signed documents, as the app does. */
+function chain(length: number): StoredDocument[] {
+  const documents: StoredDocument[] = [];
+  let previousHash = FIRST_HASH;
+  for (let counter = 1; counter <= length; counter += 1) {
+    const invoice = saudiInvoice({ counter, previousHash, number: `INV-${counter}` });
+    const { xml, hash } = signSaudiXml(buildSaudiXml(invoice), invoice, key);
+    documents.push({ id: `doc-${counter}`, counter, previousHash, hash, xml });
+    previousHash = hash;
+  }
+  return documents;
+}
+
+test('the first hash is the hash of "0"', () => {
+  const hex = createHash('sha256').update('0').digest('hex');
+  expect(FIRST_HASH).toBe(Buffer.from(hex).toString('base64'));
+});
+
+describe('signing', () => {
+  const invoice = saudiInvoice({ note: 'Tom & "Jerry" <test> شكرا' });
+  const unsigned = buildSaudiXml(invoice);
+  const signed = signSaudiXml(unsigned, invoice, key);
+
+  test('the hash worked out from the signed file is the same', () => {
+    expect(inspectSaudiXml(signed.xml)).toMatchObject({
+      hash: signed.hash,
+      stampedHash: signed.hash,
+      signatureValid: true,
+      counter: 1,
+      previousHash: FIRST_HASH,
+    });
+  });
+  test('the unsigned file is already canonical, checked with another tool', () => {
+    const canonical = execFileSync('xmllint', ['--c14n11', '-'], { input: unsigned });
+    expect(createHash('sha256').update(canonical).digest('base64')).toBe(signed.hash);
+  });
+  test('the QR code holds the seller, total and hash', () => {
+    const qr = decodeQr(signed.qr);
+    expect(qr.get(1)?.toString()).toBe('Najd Software & Services');
+    expect(qr.get(4)?.toString()).toBe('230.00');
+    expect(qr.get(6)?.toString()).toBe(signed.hash);
+    expect(qr.has(9)).toBe(false);
+  });
+  test('a consumer QR code also holds the certificate signature', () => {
+    const consumer = saudiInvoice({ buyerType: 'consumer', buyer: null });
+    const qr = decodeQr(signSaudiXml(buildSaudiXml(consumer), consumer, key).qr);
+    expect(qr.get(9)?.length).toBeGreaterThan(60);
+  });
+});
+
+describe('the chain check', () => {
+  test('accepts an untouched chain', () => {
+    expect(verifyChain(chain(5))).toMatchObject({ checked: 5, problems: [] });
+  });
+  test('finds a changed amount in an old file', () => {
+    const documents = chain(5);
+    documents[1]!.xml = documents[1]!.xml.replace('>230.00<', '>130.00<');
+    const { problems } = verifyChain(documents);
+    expect(new Set(problems.map((problem) => problem.counter))).toEqual(new Set([2]));
+    expect(problems[0]!.message).toContain('changed after it was signed');
+  });
+  test('finds a changed file even when the saved hash is changed too', () => {
+    const documents = chain(3);
+    documents[1]!.xml = documents[1]!.xml.replace('>230.00<', '>130.00<');
+    documents[1]!.hash = inspectSaudiXml(documents[1]!.xml).hash;
+    const { problems } = verifyChain(documents);
+    expect(problems.map((problem) => problem.counter)).toEqual(expect.arrayContaining([2, 3]));
+  });
+  test('finds a removed document', () => {
+    const documents = chain(4);
+    documents.splice(1, 1);
+    expect(verifyChain(documents).problems.map((problem) => problem.counter)).toContain(3);
+  });
+});

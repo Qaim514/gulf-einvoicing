@@ -1,0 +1,32 @@
+{
+  "name": "gulf-einvoicing",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter \"./apps/*\" dev",
+    "build": "pnpm -r build",
+    "check": "pnpm -r check && prettier --check .",
+    "format": "prettier --write .",
+    "test": "pnpm -r --workspace-concurrency=2 test",
+    "db:migrate": "node-pg-migrate up -m database/migrations",
+    "db:types": "kysely-codegen --dialect postgres --camel-case --date-parser string --exclude-pattern pgmigrations --out-file apps/api/src/database/types.ts",
+    "db:seed": "pnpm --filter api seed",
+    "rules:fetch": "node tools/fetch-rules.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "dotenv": "^18.0.10",
+    "fflate": "^0.8.4",
+    "kysely": "^0.29.10",
+    "kysely-codegen": "^0.20.0",
+    "node-pg-migrate": "^9.0.1",
+    "pg": "^8.23.1",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "xslt3": "^2.7.0"
+  }
+}

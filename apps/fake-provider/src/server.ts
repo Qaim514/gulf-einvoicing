@@ -1,0 +1,223 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { inspectSaudiXml, isSigned, localDateTime, signMessage } from '@gulf/core';
+import { officialRulesFor, OfficialValidator } from '@gulf/validators';
+import { z } from 'zod';
+
+const modes = ['accept', 'reject', 'delay', 'silent', 'answer_twice', 'broken'] as const;
+const setting = z.object({ mode: z.enum(modes), delayMs: z.number().int().min(0).max(120_000) });
+const control = z.object({ ae: setting.partial().optional(), zatca: setting.partial().optional() });
+type Setting = z.output<typeof setting>;
+type Channel = 'ae' | 'zatca';
+
+interface Problem {
+  code: string;
+  field: string;
+  message: string;
+}
+interface Received {
+  uuid: string;
+  channel: Channel;
+  /** How many times this same file arrived. */
+  copies: number;
+  firstAt: string;
+  result: 'waiting' | 'accepted' | 'rejected';
+  problems: Problem[];
+}
+
+const documentBody = z.object({ uuid: z.uuid(), xml: z.base64(), callbackUrl: z.url() });
+const zatcaBody = z.object({ uuid: z.uuid(), invoice: z.base64(), invoiceHash: z.string() });
+
+export interface FakeProviderOptions {
+  secret: string;
+  /** The official rule files. Without them only the file's own hash and signature are checked. */
+  rulesDir?: string;
+}
+
+/** Plays the UAE provider and ZATCA. It keeps everything in memory and sends nothing anywhere else. */
+export class FakeProvider {
+  readonly settings: Record<Channel, Setting> = {
+    ae: { mode: 'accept', delayMs: 5_000 },
+    zatca: { mode: 'accept', delayMs: 5_000 },
+  };
+  readonly received = new Map<string, Received>();
+  private readonly validator?: OfficialValidator;
+  private readonly hanging = new Set<ServerResponse>();
+
+  constructor(private readonly options: FakeProviderOptions) {
+    if (options.rulesDir) this.validator = new OfficialValidator(options.rulesDir);
+  }
+
+  listen(port: number): Promise<Server> {
+    const server = createServer((request, response) => {
+      this.handle(request, response).catch((error: unknown) => {
+        console.error(error);
+        if (!response.headersSent) this.json(response, 400, { message: 'This request cannot be read.' });
+      });
+    });
+    server.on('close', () => this.hanging.forEach((response) => response.destroy()));
+    return new Promise((resolve) => server.listen(port, () => resolve(server)));
+  }
+
+  private json(response: ServerResponse, status: number, body: object): void {
+    response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+  }
+
+  private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const parts: Buffer[] = [];
+    for await (const part of request) parts.push(part as Buffer);
+    const body = Buffer.concat(parts).toString();
+    const route = `${request.method} ${request.url?.split('?')[0]}`;
+    if (route === 'GET /health') return this.json(response, 200, { ok: true });
+    if (route === 'GET /control') return this.json(response, 200, this.state());
+    if (route === 'PUT /control') {
+      const change = control.parse(JSON.parse(body));
+      Object.assign(this.settings.ae, change.ae);
+      Object.assign(this.settings.zatca, change.zatca);
+      return this.json(response, 200, this.state());
+    }
+    if (route === 'DELETE /control/received') {
+      this.received.clear();
+      return this.json(response, 200, this.state());
+    }
+    if (route === 'POST /ae/invoices') return this.takeUae(request, response, body);
+    if (route === 'POST /zatca/invoices/clearance/single') return this.takeSaudi(response, body, true);
+    if (route === 'POST /zatca/invoices/reporting/single') return this.takeSaudi(response, body, false);
+    this.json(response, 404, { message: 'There is nothing here.' });
+  }
+
+  private state() {
+    return { settings: this.settings, received: [...this.received.values()].slice(-50).reverse() };
+  }
+
+  private remember(uuid: string, channel: Channel): Received {
+    const known = this.received.get(uuid);
+    if (known) known.copies += 1;
+    const entry = known ?? {
+      uuid,
+      channel,
+      copies: 1,
+      firstAt: new Date().toISOString(),
+      result: 'waiting',
+      problems: [],
+    };
+    this.received.set(uuid, entry);
+    return entry;
+  }
+
+  /** Decides once for each file. The same file always gets the same answer. */
+  private async decide(
+    entry: Received,
+    mode: Setting['mode'],
+    check: () => Promise<Problem[]>,
+  ): Promise<void> {
+    if (entry.result !== 'waiting') return;
+    const problems = await check();
+    if (mode === 'reject')
+      problems.push({
+        code: 'TEST-REJECT',
+        field: 'invoice',
+        message: 'The test page told the fake provider to reject this invoice.',
+      });
+    entry.problems = problems;
+    entry.result = problems.length > 0 ? 'rejected' : 'accepted';
+  }
+
+  private async officialProblems(country: 'SA' | 'AE', xml: string): Promise<Problem[]> {
+    const rules = officialRulesFor(country, localDateTime(country, new Date()).date);
+    if (!this.validator || !rules || !this.validator.isReady(rules)) return [];
+    const findings = await this.validator.validate(xml, rules);
+    return findings
+      .filter((finding) => finding.level === 'error')
+      .map(({ code, field, message }) => ({ code, field, message }));
+  }
+
+  private async takeUae(request: IncomingMessage, response: ServerResponse, raw: string): Promise<void> {
+    if (!isSigned(this.options.secret, raw, request.headers['x-signature'] as string | undefined))
+      return this.json(response, 401, { message: 'The signature is wrong.' });
+    const { mode, delayMs } = this.settings.ae;
+    const body = documentBody.parse(JSON.parse(raw));
+    if (mode === 'broken') return this.json(response, 500, { message: 'The provider is out of order.' });
+    const entry = this.remember(body.uuid, 'ae');
+    if (mode === 'silent') return void this.hanging.add(response);
+    this.json(response, 202, { received: true });
+    if (mode === 'delay') await sleep(delayMs);
+    await this.decide(entry, mode, () =>
+      this.officialProblems('AE', Buffer.from(body.xml, 'base64').toString()),
+    );
+    const answer = { uuid: entry.uuid, result: entry.result, errors: entry.problems };
+    const didArrive = await this.callBack(body.callbackUrl, answer);
+    // The second answer even says the opposite. The app must ignore it.
+    if (mode === 'answer_twice' && didArrive)
+      await this.callBack(body.callbackUrl, {
+        ...answer,
+        result: entry.result === 'accepted' ? 'rejected' : 'accepted',
+      });
+  }
+
+  /** If the answer does not arrive, the app sends the file again and gets the same answer then. */
+  private async callBack(url: string, answer: object): Promise<boolean> {
+    const body = JSON.stringify(answer);
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        signal: AbortSignal.timeout(10_000),
+        headers: {
+          'content-type': 'application/json',
+          'x-signature': signMessage(this.options.secret, body),
+        },
+        body,
+      });
+      return response.ok;
+    } catch (error) {
+      console.warn(`The answer did not arrive. ${String(error)}`);
+      return false;
+    }
+  }
+
+  private async takeSaudi(response: ServerResponse, raw: string, isClearance: boolean): Promise<void> {
+    const { mode, delayMs } = this.settings.zatca;
+    const body = zatcaBody.parse(JSON.parse(raw));
+    if (mode === 'broken') return this.json(response, 500, { message: 'The service is out of order.' });
+    const entry = this.remember(body.uuid, 'zatca');
+    if (mode === 'silent') return void this.hanging.add(response);
+    const isRepeat = entry.result === 'accepted';
+    await this.decide(entry, mode, async () => {
+      const xml = Buffer.from(body.invoice, 'base64').toString();
+      const file = inspectSaudiXml(xml);
+      const problems = await this.officialProblems('SA', xml);
+      const refuse = (code: string, message: string): number =>
+        problems.push({ code, field: 'invoice', message });
+      if (file.hash !== body.invoiceHash)
+        refuse('invalid-invoice-hash', 'The invoice hash does not match the file.');
+      if (!file.signatureValid) refuse('invalid-signature', 'The digital stamp is not valid.');
+      return problems;
+    });
+    if (mode === 'delay') await sleep(delayMs);
+    const isAccepted = entry.result === 'accepted';
+    const results = {
+      validationResults: {
+        infoMessages: [],
+        warningMessages: [],
+        errorMessages: entry.problems.map(({ code, field, message }) => ({
+          type: 'ERROR',
+          code,
+          category: field,
+          message,
+          status: 'ERROR',
+        })),
+        status: isAccepted ? 'PASS' : 'ERROR',
+      },
+    };
+    if (isClearance)
+      return this.json(response, isAccepted ? 200 : 400, {
+        ...results,
+        clearanceStatus: isAccepted ? 'CLEARED' : 'NOT_CLEARED',
+        clearedInvoice: isAccepted ? body.invoice : null,
+      });
+    this.json(response, isRepeat ? 409 : isAccepted ? 200 : 400, {
+      ...results,
+      reportingStatus: isAccepted ? 'REPORTED' : 'NOT_REPORTED',
+    });
+  }
+}

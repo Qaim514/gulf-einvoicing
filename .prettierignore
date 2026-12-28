@@ -1,0 +1,5 @@
+pnpm-lock.yaml
+apps/api/src/database/types.ts
+database/migrations/
+dist
+tools/rules

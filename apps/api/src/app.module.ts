@@ -1,0 +1,98 @@
+import { type DynamicModule, Module, type OnApplicationShutdown, type Provider } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { ErrorFilter } from './common/errors.js';
+import { RequestKeys } from './common/request-keys.js';
+import { Config } from './config/config.js';
+import { Database } from './database/database.js';
+import { HealthController } from './health/health.controller.js';
+import { AlertsService } from './modules/alerts/alerts.service.js';
+import { AuditService } from './modules/audit/audit.service.js';
+import { AuthController } from './modules/auth/auth.controller.js';
+import { AuthGuard } from './modules/auth/auth.guard.js';
+import { AuthService } from './modules/auth/auth.service.js';
+import { CompaniesController } from './modules/companies/companies.controller.js';
+import { CompaniesService } from './modules/companies/companies.service.js';
+import { CreditNotesService } from './modules/credit-notes/credit-notes.service.js';
+import { CustomersController, CustomersService } from './modules/customers/customers.js';
+import { DocumentBuilder } from './modules/documents/document-builder.js';
+import { DocumentsController } from './modules/documents/documents.controller.js';
+import { DocumentsService } from './modules/documents/documents.service.js';
+import { ImportsController } from './modules/imports/imports.controller.js';
+import { ImportsService } from './modules/imports/imports.service.js';
+import { ChecksService } from './modules/invoices/checks.service.js';
+import { DetailsService } from './modules/invoices/details.service.js';
+import { InvoiceReader } from './modules/invoices/invoice-reader.js';
+import { InvoicesController } from './modules/invoices/invoices.controller.js';
+import { InvoicesService } from './modules/invoices/invoices.service.js';
+import { IssueService } from './modules/invoices/issue.service.js';
+import { ProductsController, ProductsService } from './modules/products/products.js';
+import { ReportsController } from './modules/reports/reports.controller.js';
+import { ReportsService } from './modules/reports/reports.service.js';
+import { CallbackController } from './modules/submissions/callback.controller.js';
+import { Connections } from './modules/submissions/connections.js';
+import { SendQueue } from './modules/submissions/send-queue.js';
+import { SenderService } from './modules/submissions/sender.service.js';
+import { TrackerService } from './modules/submissions/tracker.service.js';
+import { SecretStore } from './modules/units/secret-store.js';
+import { UnitsService } from './modules/units/units.service.js';
+
+const services: Provider[] = [
+  AlertsService,
+  AuditService,
+  AuthService,
+  ChecksService,
+  CompaniesService,
+  Connections,
+  CreditNotesService,
+  CustomersService,
+  DetailsService,
+  DocumentBuilder,
+  DocumentsService,
+  ImportsService,
+  InvoiceReader,
+  InvoicesService,
+  IssueService,
+  ProductsService,
+  ReportsService,
+  RequestKeys,
+  SecretStore,
+  SenderService,
+  SendQueue,
+  TrackerService,
+  UnitsService,
+];
+
+/** Closes the database last, after the services that use it. */
+@Module({})
+export class AppModule implements OnApplicationShutdown {
+  constructor(private readonly db: Database) {}
+
+  static with(config: Config): DynamicModule {
+    return {
+      module: AppModule,
+      controllers: [
+        AuthController,
+        CallbackController,
+        CompaniesController,
+        CustomersController,
+        DocumentsController,
+        HealthController,
+        ImportsController,
+        InvoicesController,
+        ProductsController,
+        ReportsController,
+      ],
+      providers: [
+        { provide: Config, useValue: config },
+        { provide: Database, useFactory: () => new Database(config.DATABASE_URL, config.DATABASE_POOL) },
+        ...services,
+        { provide: APP_GUARD, useClass: AuthGuard },
+        { provide: APP_FILTER, useClass: ErrorFilter },
+      ],
+    };
+  }
+
+  async onApplicationShutdown(): Promise<void> {
+    await this.db.destroy();
+  }
+}

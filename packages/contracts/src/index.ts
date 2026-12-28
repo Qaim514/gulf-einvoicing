@@ -1,0 +1,185 @@
+import { z } from 'zod';
+
+/** An empty text box means "no value". */
+const optionalText = (max = 200) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((value) => value || null);
+const text = (max = 200) => z.string().trim().min(1, 'Fill in this field').max(max);
+const date = z.iso.date('Use a date like 2026-12-28');
+const optionalDate = z
+  .union([date, z.literal('')])
+  .nullish()
+  .transform((value) => value || null);
+const decimal = (places: number, message: string) =>
+  z
+    .union([z.string(), z.number()])
+    .transform((value) => String(value).trim())
+    .refine((value) => new RegExp(`^\\d{1,12}(\\.\\d{1,${places}})?$`).test(value), {
+      error: message,
+      abort: true,
+    });
+
+export const roles = ['owner', 'accountant', 'viewer'] as const;
+export type Role = (typeof roles)[number];
+const password = z.string().min(10, 'Use at least 10 characters').max(200);
+const email = z.email('Enter a valid email address').transform((value) => value.toLowerCase());
+
+export const addressFields = {
+  street: optionalText(),
+  buildingNumber: optionalText(20),
+  district: optionalText(),
+  city: optionalText(),
+  regionCode: optionalText(10),
+  postalCode: optionalText(20),
+};
+const registrationFields = {
+  registrationScheme: optionalText(10),
+  registrationNumber: optionalText(50),
+  registrationAuthority: optionalText(),
+};
+
+export const companyInput = z.object({
+  legalName: text(),
+  legalNameAr: optionalText(),
+  taxNumber: text(20),
+  ...registrationFields,
+  bankAccount: optionalText(50),
+  ...addressFields,
+  street: text(),
+  city: text(),
+});
+export type CompanyInput = z.input<typeof companyInput>;
+
+export const registerInput = z.object({
+  company: companyInput.extend({ country: z.enum(['SA', 'AE']) }),
+  fullName: text(),
+  email,
+  password,
+});
+export type RegisterInput = z.input<typeof registerInput>;
+export const loginInput = z.object({ email, password: z.string().min(1).max(200) });
+export const userInput = z.object({ fullName: text(), email, password, role: z.enum(roles) });
+export type UserInput = z.input<typeof userInput>;
+export const userChange = z.object({ role: z.enum(roles).optional(), disabled: z.boolean().optional() });
+
+export const customerInput = z.object({
+  type: z.enum(['business', 'consumer']),
+  legalName: text(),
+  taxNumber: optionalText(20),
+  ...registrationFields,
+  electronicAddressScheme: optionalText(10),
+  electronicAddress: optionalText(100),
+  email: z
+    .union([email, z.literal('')])
+    .nullish()
+    .transform((value) => value || null),
+  ...addressFields,
+  country: z.string().regex(/^[A-Z]{2}$/, 'Use a two-letter country code'),
+});
+export type CustomerInput = z.input<typeof customerInput>;
+
+export const taxCategories = ['S', 'Z', 'E', 'O'] as const;
+export const productInput = z.object({
+  kind: z.enum(['goods', 'service']),
+  name: text(),
+  description: optionalText(1000),
+  unitCode: text(10),
+  unitPrice: decimal(6, 'Enter a price with at most 6 decimals'),
+  taxCategory: z.enum(taxCategories),
+  taxReasonCode: optionalText(50),
+  classificationCode: optionalText(20),
+});
+export type ProductInput = z.input<typeof productInput>;
+
+/** A draft can be half finished, so most fields may be empty. The rules find what is missing. */
+export const lineInput = z.object({
+  productId: z
+    .uuid()
+    .nullish()
+    .transform((value) => value || null),
+  kind: z.enum(['goods', 'service']).default('service'),
+  name: z.string().trim().max(200).default(''),
+  description: optionalText(1000),
+  unitCode: z.string().trim().min(1).max(10).default('PCE'),
+  classificationCode: optionalText(20),
+  quantity: decimal(6, 'Enter a quantity with at most 6 decimals').refine(
+    (value) => Number(value) > 0,
+    'The quantity must be above zero',
+  ),
+  unitPrice: decimal(6, 'Enter a price with at most 6 decimals'),
+  discountAmount: decimal(2, 'Enter a discount with at most 2 decimals').default('0'),
+  taxCategory: z.enum(taxCategories).default('S'),
+  taxReasonCode: optionalText(50),
+});
+export type LineFields = z.input<typeof lineInput>;
+
+export const invoiceInput = z.object({
+  customerId: z
+    .uuid()
+    .nullish()
+    .transform((value) => value || null),
+  buyerType: z.enum(['business', 'consumer']).default('business'),
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/, 'Use a three-letter currency code')
+    .optional(),
+  exchangeRate: decimal(6, 'Enter a rate with at most 6 decimals')
+    .refine((value) => Number(value) > 0, 'The rate must be above zero')
+    .default('1'),
+  supplyDate: optionalDate,
+  dueDate: optionalDate,
+  paymentMeansCode: optionalText(5),
+  transactionType: optionalText(8),
+  note: optionalText(1000),
+  lines: z.array(lineInput).max(500).default([]),
+});
+export type InvoiceInput = z.input<typeof invoiceInput>;
+export type InvoiceFields = z.output<typeof invoiceInput>;
+
+export const creditNoteInput = z.object({
+  reason: text(1000),
+  reasonCode: optionalText(20),
+  /** Leave this out to credit the whole invoice. */
+  lines: z
+    .array(
+      z.object({
+        position: z.number().int().positive(),
+        quantity: decimal(6, 'Enter a quantity with at most 6 decimals'),
+      }),
+    )
+    .min(1)
+    .optional(),
+});
+export type CreditNoteInput = z.input<typeof creditNoteInput>;
+
+export const invoiceStatuses = ['draft', 'issued', 'accepted', 'rejected'] as const;
+export const invoiceQuery = z.object({
+  search: z.string().trim().max(100).optional(),
+  status: z.enum(invoiceStatuses).optional(),
+  type: z.enum(['invoice', 'credit_note']).optional(),
+  from: date.optional(),
+  to: date.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+export const PAYMENT_MEANS = [
+  { code: '10', label: 'Cash' },
+  { code: '30', label: 'Bank transfer' },
+  { code: '48', label: 'Bank card' },
+] as const;
+export const UNITS = [
+  { code: 'PCE', label: 'Piece' },
+  { code: 'HUR', label: 'Hour' },
+  { code: 'DAY', label: 'Day' },
+  { code: 'MON', label: 'Month' },
+  { code: 'KGM', label: 'Kilogram' },
+  { code: 'LTR', label: 'Litre' },
+] as const;
+/** A company with several Saudi units can choose which one signs. */
+export const issueInput = z.object({ unitId: z.uuid().optional() });
+export const pageQuery = z.object({ page: z.coerce.number().int().min(1).default(1) });

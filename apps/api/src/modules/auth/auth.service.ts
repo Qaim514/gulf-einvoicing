@@ -1,0 +1,196 @@
+import { Injectable } from '@nestjs/common';
+import type { registerInput, userInput, userChange } from '@gulf/contracts';
+import { jwtVerify, SignJWT } from 'jose';
+import type { z } from 'zod';
+import { AppError, notFound } from '../../common/errors.js';
+import type { Session } from '../../common/session.js';
+import { Config } from '../../config/config.js';
+import { Database } from '../../database/database.js';
+import { AuditService } from '../audit/audit.service.js';
+import { CompaniesService } from '../companies/companies.service.js';
+import { checkPassword, hashPassword } from './password.js';
+
+export const SESSION_COOKIE = 'session';
+export const SESSION_HOURS = 12;
+const MAX_FAILURES = 5;
+const LOCK_MINUTES = 15;
+
+@Injectable()
+export class AuthService {
+  private readonly secret: Uint8Array;
+
+  constructor(
+    config: Config,
+    private readonly db: Database,
+    private readonly companies: CompaniesService,
+    private readonly audit: AuditService,
+  ) {
+    this.secret = new TextEncoder().encode(config.SESSION_SECRET);
+  }
+
+  /** Opens an account: one company and its owner. */
+  async register(input: z.output<typeof registerInput>): Promise<string> {
+    const passwordHash = await hashPassword(input.password);
+    const { company, user } = await this.db.transaction().execute(async (trx) => {
+      const company = await this.companies.create(trx, input.company);
+      const user = await trx
+        .insertInto('users')
+        .values({
+          companyId: company.id,
+          email: input.email,
+          fullName: input.fullName,
+          passwordHash,
+          role: 'owner',
+        })
+        .returning(['id'])
+        .executeTakeFirstOrThrow();
+      await this.audit.record(trx, {
+        companyId: company.id,
+        userId: user.id,
+        action: 'company.created',
+        entityType: 'company',
+        entityId: company.id,
+        after: { legalName: company.legalName, country: company.country },
+      });
+      return { company, user };
+    });
+    return this.createToken(user.id, company.id);
+  }
+
+  async login(email: string, password: string): Promise<string> {
+    const user = await this.db
+      .selectFrom('users')
+      .select(['id', 'companyId', 'passwordHash', 'disabledAt', 'failedLogins', 'lockedUntil'])
+      .where((eb) => eb(eb.fn('lower', ['email']), '=', email))
+      .executeTakeFirst();
+    const refused = new AppError(401, 'The email or password is wrong.');
+    if (!user || user.disabledAt) {
+      await hashPassword(password); // Takes as long as a real check, so it does not reveal who has an account.
+      throw refused;
+    }
+    if (user.lockedUntil && user.lockedUntil > new Date())
+      throw new AppError(429, `Too many wrong passwords. Try again in ${LOCK_MINUTES} minutes.`);
+    if (!(await checkPassword(password, user.passwordHash))) {
+      const failedLogins = user.failedLogins + 1;
+      const isLocked = failedLogins >= MAX_FAILURES;
+      await this.db
+        .updateTable('users')
+        .set({
+          failedLogins: isLocked ? 0 : failedLogins,
+          lockedUntil: isLocked ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null,
+        })
+        .where('id', '=', user.id)
+        .execute();
+      throw refused;
+    }
+    await this.db
+      .updateTable('users')
+      .set({ failedLogins: 0, lockedUntil: null })
+      .where('id', '=', user.id)
+      .execute();
+    return this.createToken(user.id, user.companyId);
+  }
+
+  private createToken(userId: string, companyId: string): Promise<string> {
+    return new SignJWT({ companyId })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(userId)
+      .setIssuedAt()
+      .setExpirationTime(`${SESSION_HOURS}h`)
+      .sign(this.secret);
+  }
+
+  /** Reads the role from the database each time, so a removed user loses access at once. */
+  async readSession(token: string | undefined): Promise<Session | null> {
+    if (!token) return null;
+    try {
+      const { payload } = await jwtVerify(token, this.secret, { algorithms: ['HS256'] });
+      const row = await this.db
+        .selectFrom('users')
+        .innerJoin('companies', 'companies.id', 'users.companyId')
+        .select([
+          'users.id as userId',
+          'users.companyId',
+          'users.role',
+          'users.email',
+          'users.fullName',
+          'companies.country',
+        ])
+        .where('users.id', '=', payload.sub!)
+        .where('users.companyId', '=', payload['companyId'] as string)
+        .where('users.disabledAt', 'is', null)
+        .executeTakeFirst();
+      return (row as Session | undefined) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  listUsers(session: Session) {
+    return this.db
+      .selectFrom('users')
+      .select(['id', 'email', 'fullName', 'role', 'disabledAt', 'createdAt'])
+      .where('companyId', '=', session.companyId)
+      .orderBy('createdAt')
+      .execute();
+  }
+
+  async addUser(session: Session, input: z.output<typeof userInput>) {
+    const passwordHash = await hashPassword(input.password);
+    return this.db.transaction().execute(async (trx) => {
+      const user = await trx
+        .insertInto('users')
+        .values({
+          companyId: session.companyId,
+          email: input.email,
+          fullName: input.fullName,
+          role: input.role,
+          passwordHash,
+        })
+        .returning(['id', 'email', 'fullName', 'role', 'disabledAt', 'createdAt'])
+        .executeTakeFirstOrThrow();
+      await this.audit.record(trx, {
+        companyId: session.companyId,
+        userId: session.userId,
+        action: 'user.created',
+        entityType: 'user',
+        entityId: user.id,
+        after: { email: user.email, role: user.role },
+      });
+      return user;
+    });
+  }
+
+  async changeUser(session: Session, id: string, change: z.output<typeof userChange>) {
+    if (id === session.userId) throw new AppError(409, 'You cannot change your own role or access.');
+    return this.db.transaction().execute(async (trx) => {
+      const before = await trx
+        .selectFrom('users')
+        .select(['id', 'email', 'role', 'disabledAt'])
+        .where('companyId', '=', session.companyId)
+        .where('id', '=', id)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!before) throw notFound('The user');
+      const after = await trx
+        .updateTable('users')
+        .set({
+          role: change.role ?? before.role,
+          disabledAt: change.disabled === undefined ? before.disabledAt : change.disabled ? new Date() : null,
+        })
+        .where('id', '=', id)
+        .returning(['id', 'email', 'role', 'disabledAt'])
+        .executeTakeFirstOrThrow();
+      await this.audit.record(trx, {
+        companyId: session.companyId,
+        userId: session.userId,
+        action: 'user.changed',
+        entityType: 'user',
+        entityId: id,
+        before,
+        after,
+      });
+      return after;
+    });
+  }
+}

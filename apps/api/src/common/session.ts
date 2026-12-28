@@ -1,0 +1,25 @@
+import { createParamDecorator, type ExecutionContext, SetMetadata } from '@nestjs/common';
+import type { Role } from '@gulf/contracts';
+import type { Country } from '@gulf/core';
+import type { Request } from 'express';
+
+/** Who is asking. Every query uses the companyId from here, never one from the request. */
+export interface Session {
+  userId: string;
+  companyId: string;
+  country: Country;
+  role: Role;
+  email: string;
+  fullName: string;
+}
+export type AppRequest = Request & { session?: Session };
+
+export const CurrentSession = createParamDecorator((_: unknown, context: ExecutionContext) => {
+  return context.switchToHttp().getRequest<AppRequest>().session;
+});
+export const PUBLIC = 'public';
+export const ROLES = 'roles';
+/** No login needed. */
+export const Public = () => SetMetadata(PUBLIC, true);
+/** Without this, everyone can read, and owners and accountants can change things. */
+export const Roles = (...allowed: Role[]) => SetMetadata(ROLES, allowed);
