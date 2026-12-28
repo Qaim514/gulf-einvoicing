@@ -23,7 +23,11 @@ pnpm db:seed              # in a second window: invented companies
 
 Open http://localhost:5173 and log in as `owner@saudi.example` or `owner@uae.example`. The password is `demo-password`. Emails arrive at http://localhost:8025.
 
-To run everything in containers instead: `pnpm setup:env`, then `docker compose -f deploy/compose.yaml up --build`, then open http://localhost:8080.
+To run everything in containers instead: `pnpm setup:env`, then `docker compose -f deploy/compose.yaml up --build`, then open http://localhost:8080. For the invented companies, choose a password:
+
+```sh
+docker compose -f deploy/compose.yaml exec -e DEMO_PASSWORD=<your password> api node apps/api/dist/seed.js
+```
 
 ## What it can do
 

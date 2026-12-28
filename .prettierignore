@@ -1,4 +1,5 @@
 pnpm-lock.yaml
+docs/rules.md
 apps/api/src/database/types.ts
 database/migrations/
 dist
