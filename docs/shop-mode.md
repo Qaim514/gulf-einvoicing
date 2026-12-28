@@ -1,5 +1,7 @@
 # Offline shop mode
 
+![Three sales wait on the shop computer while there is no internet](images/shop.png)
+
 A shop has to sell when the internet is down. In Saudi Arabia that is allowed for consumer invoices: the seller
 signs the invoice, gives it to the customer, and reports it to ZATCA within 24 hours. This is how the app does it.
 
