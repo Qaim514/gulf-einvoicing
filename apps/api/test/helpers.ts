@@ -53,6 +53,7 @@ export async function startApp(
     ANSWER_TIMEOUT_MS: '800',
     RETRY_BASE_MS: '100',
     WORKER_LOCK_MS: '1000',
+    ALLOW_LOCAL_LINKS: 'true',
     ...settings,
   });
   const module = await Test.createTestingModule({ imports: [AppModule.with(config)] }).compile();

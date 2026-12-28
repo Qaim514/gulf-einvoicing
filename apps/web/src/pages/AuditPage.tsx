@@ -14,6 +14,8 @@ interface Entry {
   after: Record<string, unknown> | null;
   createdAt: string;
   person: string | null;
+  /** The name of the API key, when a program did it. */
+  apiKey: string | null;
 }
 const HIDDEN = new Set([
   'id',
@@ -70,7 +72,10 @@ export function AuditPage() {
             {data?.map((entry) => (
               <tr key={entry.id}>
                 <td className="nowrap">{showTime(entry.createdAt)}</td>
-                <td>{entry.person ?? 'The system'}</td>
+                <td>
+                  {entry.person ?? 'The system'}
+                  {entry.apiKey && <div className="second">With the key {entry.apiKey}</div>}
+                </td>
                 <td className="nowrap">
                   {entry.entityType === 'invoice' ? (
                     <Link to={`/invoices/${entry.entityId}`}>{entry.action}</Link>

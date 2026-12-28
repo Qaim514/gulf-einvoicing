@@ -97,6 +97,7 @@ export class ReportsService {
     return this.db
       .selectFrom('auditLog')
       .leftJoin('users', 'users.id', 'auditLog.userId')
+      .leftJoin('apiKeys', 'apiKeys.id', 'auditLog.apiKeyId')
       .select([
         'auditLog.id',
         'auditLog.action',
@@ -106,6 +107,7 @@ export class ReportsService {
         'auditLog.after',
         'auditLog.createdAt',
         'users.fullName as person',
+        'apiKeys.name as apiKey',
       ])
       .where('auditLog.companyId', '=', session.companyId)
       .orderBy('auditLog.createdAt', 'desc')

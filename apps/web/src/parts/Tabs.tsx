@@ -22,6 +22,15 @@ export const ChecksNav = () => (
     ]}
   />
 );
+export const ConnectNav = () => (
+  <Tabs
+    label="Connect"
+    pages={[
+      ['/connect/keys', 'API keys'],
+      ['/connect/webhooks', 'Webhooks'],
+    ]}
+  />
+);
 export const PurchasingNav = () => (
   <Tabs
     label="Purchasing"

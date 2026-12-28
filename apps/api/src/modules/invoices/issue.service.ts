@@ -17,6 +17,7 @@ import { Database, type Trx } from '../../database/database.js';
 import type { Invoices, SendChannel } from '../../database/types.js';
 import { AuditService } from '../audit/audit.service.js';
 import { DocumentBuilder } from '../documents/document-builder.js';
+import { WebhooksService } from '../developer/webhooks.service.js';
 import { SendQueue } from '../submissions/send-queue.js';
 import { UnitsService } from '../units/units.service.js';
 import { ChecksService } from './checks.service.js';
@@ -67,6 +68,7 @@ export class IssueService {
     private readonly units: UnitsService,
     private readonly queue: SendQueue,
     private readonly audit: AuditService,
+    private readonly webhooks: WebhooksService,
   ) {}
 
   issue(session: Session, id: string, key: string | undefined): Promise<IssueAnswer> {
@@ -200,6 +202,18 @@ export class IssueService {
       entityId: id,
       before: { status: invoice.status },
       after: { status: 'issued', number, uuid: built.uuid, counter: built.counter },
+    });
+    await this.webhooks.publish(trx, session.companyId, 'invoice.issued', {
+      invoice: {
+        id,
+        number,
+        status: 'issued',
+        type: invoice.type,
+        grandTotal: invoice.grandTotal,
+        currency: invoice.currency,
+        uuid: built.uuid,
+      },
+      problems: [],
     });
     return {
       id,

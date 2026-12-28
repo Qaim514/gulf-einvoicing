@@ -15,6 +15,9 @@ import { CompaniesController } from './modules/companies/companies.controller.js
 import { CompaniesService } from './modules/companies/companies.service.js';
 import { CreditNotesService } from './modules/credit-notes/credit-notes.service.js';
 import { CustomersController, CustomersService } from './modules/customers/customers.js';
+import { ApiKeysService } from './modules/developer/api-keys.service.js';
+import { DeveloperController } from './modules/developer/developer.controller.js';
+import { WebhooksService } from './modules/developer/webhooks.service.js';
 import { DocumentBuilder } from './modules/documents/document-builder.js';
 import { DocumentsController } from './modules/documents/documents.controller.js';
 import { DocumentsService } from './modules/documents/documents.service.js';
@@ -59,6 +62,7 @@ import { UnitsService } from './modules/units/units.service.js';
 const services: Provider[] = [
   AiHelper,
   AlertsService,
+  ApiKeysService,
   AuditService,
   AuthService,
   BranchesService,
@@ -91,6 +95,7 @@ const services: Provider[] = [
   SuppliersService,
   TrackerService,
   UnitsService,
+  WebhooksService,
 ];
 
 /** Closes the database last, after the services that use it. */
@@ -106,6 +111,7 @@ export class AppModule implements OnApplicationShutdown {
         CallbackController,
         CompaniesController,
         CustomersController,
+        DeveloperController,
         DocumentsController,
         FixesController,
         HealthController,

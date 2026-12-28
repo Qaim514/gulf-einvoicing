@@ -2,7 +2,14 @@ import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Res
 import { loginInput, newCompanyInput, registerInput, userChange, userInput } from '@gulf/contracts';
 import type { Response } from 'express';
 import type { z } from 'zod';
-import { BranchPeople, CurrentSession, Public, Roles, type Session } from '../../common/session.js';
+import {
+  BranchPeople,
+  CurrentSession,
+  PeopleOnly,
+  Public,
+  Roles,
+  type Session,
+} from '../../common/session.js';
 import { Zod } from '../../common/zod.js';
 import { Config } from '../../config/config.js';
 import { AuthService, SESSION_COOKIE, SESSION_HOURS } from './auth.service.js';
@@ -63,7 +70,15 @@ export class AuthController {
     return this.auth.listCompanies(session.userId);
   }
 
+  @PeopleOnly()
+  @HttpCode(200)
+  @Post('test-company')
+  async testCompany(@CurrentSession() session: Session, @Res({ passthrough: true }) response: Response) {
+    return this.start(response, await this.auth.openTestCompany(session));
+  }
+
   /** Any person can start a company of their own, whatever their role is in this one. */
+  @PeopleOnly()
   @BranchPeople()
   @Roles('owner', 'accountant', 'viewer')
   @Post('companies')
@@ -75,6 +90,7 @@ export class AuthController {
     return this.start(response, await this.auth.addCompany(session, input));
   }
 
+  @PeopleOnly()
   @BranchPeople()
   @Roles('owner', 'accountant', 'viewer')
   @HttpCode(200)

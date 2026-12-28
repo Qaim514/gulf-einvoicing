@@ -16,6 +16,7 @@ import { AppError, conflict, notFound } from '../../common/errors.js';
 import type { Session } from '../../common/session.js';
 import { Database, type Db, type Trx } from '../../database/database.js';
 import { AuditService } from '../audit/audit.service.js';
+import { WebhooksService } from '../developer/webhooks.service.js';
 import { MatchingService } from './matching.service.js';
 
 interface Owner {
@@ -32,6 +33,7 @@ export class ReceivedService {
     private readonly db: Database,
     private readonly matching: MatchingService,
     private readonly audit: AuditService,
+    private readonly webhooks: WebhooksService,
   ) {}
 
   read(xml: string): ReadInvoice {
@@ -140,6 +142,15 @@ export class ReceivedService {
         entityType: 'received_invoice',
         entityId: id,
         after: { number: invoice.number, supplier: supplier.legalName, total: invoice.total, source },
+      });
+      await this.webhooks.publish(trx, owner.companyId, 'received_invoice.arrived', {
+        receivedInvoice: {
+          id,
+          number: invoice.number,
+          supplier: supplier.legalName,
+          total: invoice.total,
+          currency: invoice.currency,
+        },
       });
       return { id, isNew: true };
     });

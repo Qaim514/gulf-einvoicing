@@ -113,6 +113,13 @@ describe('advanced 4: many companies', () => {
       })
     ).body.id;
     const owner = { companyId: me.companyId as string };
+    const key = await mine.client.post('/api-keys', { name: 'Secret key' });
+    const hook = await mine.client.post('/webhooks', {
+      url: 'http://localhost:9/secret',
+      events: ['invoice.issued'],
+    });
+    await mine.client.post(`/webhooks/${hook.body.id}/test`);
+    const message = (await mine.client.get(`/webhooks/${hook.body.id}/messages`)).body[0];
     const { id: received } = await app.db
       .insertInto('receivedInvoices')
       .values({
@@ -153,6 +160,9 @@ describe('advanced 4: many companies', () => {
       'purchase-orders': orders,
       received,
       signals,
+      'api-keys': key.body.id,
+      webhooks: hook.body.id,
+      'webhook-messages': message.id,
     };
     // The list comes from the running app, so a new route cannot be forgotten here.
     const router = app.app.getHttpAdapter().getInstance().router as {

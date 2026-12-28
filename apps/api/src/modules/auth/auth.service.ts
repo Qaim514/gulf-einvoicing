@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { newCompanyInput, registerInput, userChange, userInput } from '@gulf/contracts';
 import { jwtVerify, SignJWT } from 'jose';
+import { sql } from 'kysely';
 import type { z } from 'zod';
 import { AppError, conflict, notFound } from '../../common/errors.js';
 import type { Session } from '../../common/session.js';
@@ -48,6 +49,30 @@ export class AuthService {
       .transaction()
       .execute((trx) => this.addOwnCompany(trx, session.userId, input));
     return this.createToken(session.userId, companyId);
+  }
+
+  /** Opens the test company of this company, and makes it the first time. Everyone with access comes along. */
+  async openTestCompany(session: Session): Promise<string> {
+    if (session.isTest) throw conflict('This is already a test company.');
+    const testId = await this.db.transaction().execute(async (trx) => {
+      const { id, isNew } = await this.companies.testCompany(trx, session.companyId);
+      if (isNew) {
+        await sql`
+          insert into memberships (company_id, user_id, role)
+          select ${id}, user_id, role from memberships
+          where company_id = ${session.companyId} and disabled_at is null`.execute(trx);
+        await this.audit.record(trx, {
+          companyId: id,
+          userId: session.userId,
+          action: 'company.created',
+          entityType: 'company',
+          entityId: id,
+          after: { testOf: session.companyId },
+        });
+      }
+      return id;
+    });
+    return this.openCompany(session, testId);
   }
 
   private async addOwnCompany(
@@ -112,6 +137,7 @@ export class AuthService {
       .selectFrom('memberships')
       .innerJoin('companies', 'companies.id', 'memberships.companyId')
       .select(['companies.id', 'companies.legalName', 'companies.country', 'memberships.role'])
+      .select(sql<boolean>`companies.test_of is not null`.as('isTest'))
       .where('memberships.userId', '=', userId)
       .where('memberships.disabledAt', 'is', null)
       .orderBy('companies.legalName')
@@ -165,6 +191,7 @@ export class AuthService {
         'companies.country',
         'companies.legalName as companyName',
       ])
+      .select(sql<boolean>`companies.test_of is not null`.as('isTest'))
       .where('memberships.userId', '=', userId)
       .where('memberships.companyId', '=', companyId)
       .where('memberships.disabledAt', 'is', null)

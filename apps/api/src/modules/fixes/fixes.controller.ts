@@ -1,5 +1,5 @@
 import { Controller, Get, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
-import { BranchPeople, CurrentSession, type Session } from '../../common/session.js';
+import { BranchPeople, CurrentSession, PeopleOnly, type Session } from '../../common/session.js';
 import { FixesService } from './fixes.service.js';
 
 @BranchPeople()
@@ -18,6 +18,7 @@ export class FixesController {
     return this.fixes.suggest(session, id);
   }
 
+  @PeopleOnly()
   @HttpCode(200)
   @Post('fixes/:id/approve')
   approve(@CurrentSession() session: Session, @Param('id', ParseUUIDPipe) id: string) {

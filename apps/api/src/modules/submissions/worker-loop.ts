@@ -3,6 +3,7 @@ import { Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { Config } from '../../config/config.js';
 import { AlertsService } from '../alerts/alerts.service.js';
+import { WebhooksService } from '../developer/webhooks.service.js';
 import { ReplaysService } from '../rules/replays.service.js';
 import { QUEUE, type SendJob } from './send-queue.js';
 import { SenderService } from './sender.service.js';
@@ -13,6 +14,7 @@ export function startWorker(app: INestApplicationContext): { stop: () => Promise
   const sender = app.get(SenderService);
   const alerts = app.get(AlertsService);
   const replays = app.get(ReplaysService);
+  const webhooks = app.get(WebhooksService);
   let isStopping = false;
   const connection = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
   connection.on('error', (error) => console.warn(`Redis: ${error.message}`));
@@ -36,21 +38,31 @@ export function startWorker(app: INestApplicationContext): { stop: () => Promise
       console.error('Looking for work failed. Trying again soon.', error);
     }
   };
-  // Replays are long, so they have their own turn and never hold up the sending.
-  let replaying: Promise<void> | null = null;
+  // Slow work has its own turn and never holds up the sending.
+  const inOwnTurn = (work: (shouldStop: () => boolean) => Promise<void>, failure: string) => {
+    let running: Promise<void> | null = null;
+    return {
+      start: () =>
+        (running ??= work(() => isStopping)
+          .catch((error) => console.error(failure, error))
+          .finally(() => (running = null))),
+      end: () => running,
+    };
+  };
+  const others = [
+    inOwnTurn((stop) => replays.work(stop), 'A replay stopped. It goes on soon.'),
+    inOwnTurn((stop) => webhooks.work(stop), 'Sending webhooks failed. Trying again soon.'),
+  ];
   const timer = setInterval(() => {
     current ??= look().finally(() => (current = null));
-    replaying ??= replays
-      .work(() => isStopping)
-      .catch((error) => console.error('A replay stopped. It goes on soon.', error))
-      .finally(() => (replaying = null));
+    for (const other of others) void other.start();
   }, config.SWEEP_MS);
   return {
     /** Finishes the files that are on their way, then stops. */
     async stop() {
       isStopping = true;
       clearInterval(timer);
-      await Promise.all([current, replaying]);
+      await Promise.all([current, ...others.map((other) => other.end())]);
       await worker.close();
       connection.disconnect();
     },

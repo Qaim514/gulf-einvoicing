@@ -58,9 +58,24 @@ export interface Alerts {
   problemKey: string;
 }
 
+export interface ApiKeys {
+  branchId: string | null;
+  companyId: string;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  id: Generated<string>;
+  keySha256: Buffer;
+  lastUsedAt: Timestamp | null;
+  name: string;
+  revokedAt: Timestamp | null;
+  role: UserRole;
+  start: string;
+}
+
 export interface AuditLog {
   action: string;
   after: Json | null;
+  apiKeyId: string | null;
   before: Json | null;
   companyId: string;
   createdAt: Generated<Timestamp>;
@@ -104,6 +119,7 @@ export interface Companies {
   registrationScheme: string | null;
   street: string;
   taxNumber: string;
+  testOf: string | null;
   updatedAt: Generated<Timestamp>;
 }
 
@@ -462,8 +478,34 @@ export interface Users {
   passwordHash: string;
 }
 
+export interface WebhookMessages {
+  body: string;
+  companyId: string;
+  createdAt: Generated<Timestamp>;
+  deliveredAt: Timestamp | null;
+  event: string;
+  id: Generated<string>;
+  lastError: string | null;
+  lastStatus: number | null;
+  nextTryAt: Generated<Timestamp | null>;
+  tries: Generated<number>;
+  webhookId: string;
+}
+
+export interface Webhooks {
+  companyId: string;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  events: string[];
+  id: Generated<string>;
+  removedAt: Timestamp | null;
+  secretRef: string;
+  url: string;
+}
+
 export interface DB {
   alerts: Alerts;
+  apiKeys: ApiKeys;
   auditLog: AuditLog;
   branches: Branches;
   companies: Companies;
@@ -490,4 +532,6 @@ export interface DB {
   suppliers: Suppliers;
   units: Units;
   users: Users;
+  webhookMessages: WebhookMessages;
+  webhooks: Webhooks;
 }

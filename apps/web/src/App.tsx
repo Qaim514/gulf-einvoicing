@@ -11,6 +11,7 @@ import { ImportPage } from './pages/ImportPage';
 import { InvoiceFormPage } from './pages/InvoiceFormPage';
 import { InvoicePage } from './pages/InvoicePage';
 import { InvoicesPage } from './pages/InvoicesPage';
+import { KeysPage } from './pages/KeysPage';
 import { LoginPage } from './pages/LoginPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { RegisterPage } from './pages/RegisterPage';
@@ -21,6 +22,7 @@ import { ReceivedPage } from './pages/ReceivedPage';
 import { RulesPage } from './pages/RulesPage';
 import { SuppliersPage } from './pages/SuppliersPage';
 import { TestProviderPage } from './pages/TestProviderPage';
+import { WebhooksPage } from './pages/WebhooksPage';
 import { SessionContext } from './session';
 import type { Session } from './types';
 
@@ -45,6 +47,11 @@ export function App() {
     <SessionContext value={session.data}>
       <TopBar session={session.data} />
       <main>
+        {session.data.isTest && (
+          <p className="notice wait">
+            You are in a test company. Its tax number is invented and nothing here is real.
+          </p>
+        )}
         <Routes>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/invoices" element={<InvoicesPage />} />
@@ -68,6 +75,9 @@ export function App() {
           <Route path="/checks/compare" element={<ComparePage />} />
           <Route path="/checks/rules" element={<RulesPage />} />
           <Route path="/checks/history" element={<AuditPage />} />
+          <Route path="/connect" element={<Navigate to="/connect/keys" replace />} />
+          <Route path="/connect/keys" element={<KeysPage />} />
+          <Route path="/connect/webhooks" element={<WebhooksPage />} />
           <Route path="/test-provider" element={<TestProviderPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
@@ -84,11 +94,14 @@ const LINKS = [
   ['/products', 'Products'],
   ['/checks', 'Checks'],
   ['/company', 'Company'],
+  ['/connect', 'Connect'],
   ['/test-provider', 'Test provider'],
 ] as const;
 
 /** Pages about the whole company. People who work in one branch do not have them. */
 const FOR_ALL_BRANCHES = new Set<string>(['/purchasing', '/checks', '/company']);
+/** Keys and links give access to the whole company. */
+const FOR_OWNERS = new Set<string>(['/connect']);
 
 function TopBar({ session }: { session: Session }) {
   const queries = useQueryClient();
@@ -105,7 +118,11 @@ function TopBar({ session }: { session: Session }) {
         <CompanySwitch session={session} />
       </span>
       <nav aria-label="Main">
-        {LINKS.filter(([to]) => !session.branchId || !FOR_ALL_BRANCHES.has(to)).map(([to, label]) => (
+        {LINKS.filter(
+          ([to]) =>
+            (!session.branchId || !FOR_ALL_BRANCHES.has(to)) &&
+            (session.role === 'owner' || !FOR_OWNERS.has(to)),
+        ).map(([to, label]) => (
           <NavLink key={to} to={to} end={to === '/'}>
             {label}
           </NavLink>

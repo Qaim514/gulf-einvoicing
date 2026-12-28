@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { requestContext } from '../../common/request-context.js';
 import type { Db } from '../../database/database.js';
 
 export interface AuditEntry {
@@ -21,6 +22,7 @@ export class AuditService {
       .insertInto('auditLog')
       .values({
         ...rest,
+        apiKeyId: requestContext.getStore()?.apiKeyId ?? null,
         before: before ? JSON.stringify(before) : null,
         after: after ? JSON.stringify(after) : null,
       })

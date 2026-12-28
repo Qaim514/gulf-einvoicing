@@ -18,11 +18,11 @@ export interface UnitSecret {
  */
 @Injectable()
 export class SecretStore {
-  private readonly cache = new Map<string, UnitSecret>();
+  private readonly cache = new Map<string, object>();
 
   constructor(private readonly config: Config) {}
 
-  async save(secret: UnitSecret): Promise<string> {
+  async save(secret: object): Promise<string> {
     const name = randomUUID();
     await mkdir(this.config.SECRETS_DIR, { recursive: true, mode: 0o700 });
     await writeFile(join(this.config.SECRETS_DIR, `${name}.json`), JSON.stringify(secret), {
@@ -33,13 +33,11 @@ export class SecretStore {
     return name;
   }
 
-  async read(name: string): Promise<UnitSecret> {
+  async read<T extends object = UnitSecret>(name: string): Promise<T> {
     const cached = this.cache.get(name);
-    if (cached) return cached;
+    if (cached) return cached as T;
     if (!/^[0-9a-f-]{36}$/.test(name)) throw new Error('Unknown secret name');
-    const secret = JSON.parse(
-      await readFile(join(this.config.SECRETS_DIR, `${name}.json`), 'utf8'),
-    ) as UnitSecret;
+    const secret = JSON.parse(await readFile(join(this.config.SECRETS_DIR, `${name}.json`), 'utf8')) as T;
     this.cache.set(name, secret);
     return secret;
   }

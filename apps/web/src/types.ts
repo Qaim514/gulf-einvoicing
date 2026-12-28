@@ -8,6 +8,8 @@ export interface Session {
   userId: string;
   companyId: string;
   companyName: string;
+  /** The company is a test company, with an invented tax number. */
+  isTest: boolean;
   /** Set for a person who works in one branch only. */
   branchId: string | null;
   country: 'SA' | 'AE';

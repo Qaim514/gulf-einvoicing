@@ -23,7 +23,7 @@ import {
 import type { Response } from 'express';
 import type { z } from 'zod';
 import { AppError } from '../../common/errors.js';
-import { CurrentSession, type Session } from '../../common/session.js';
+import { CurrentSession, PeopleOnly, type Session } from '../../common/session.js';
 import { Zod } from '../../common/zod.js';
 import { PurchaseOrdersService } from './purchase-orders.service.js';
 import { ReceivedService } from './received.service.js';
@@ -145,6 +145,7 @@ export class ReceivedController {
   ) {
     return this.received.chooseOrder(session, id, input.orderId);
   }
+  @PeopleOnly()
   @HttpCode(200)
   @Post(':id/approve')
   approve(
@@ -154,6 +155,7 @@ export class ReceivedController {
   ) {
     return this.received.approve(session, id, input.note);
   }
+  @PeopleOnly()
   @HttpCode(200)
   @Post(':id/refuse')
   refuse(
@@ -169,6 +171,7 @@ export class ReceivedController {
 export class SignalsController {
   constructor(private readonly received: ReceivedService) {}
 
+  @PeopleOnly()
   @HttpCode(200)
   @Post(':id/decide')
   decide(

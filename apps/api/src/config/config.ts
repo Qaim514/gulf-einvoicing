@@ -33,6 +33,8 @@ const schema = z.object({
   AI_MODEL: z.string().default('claude-opus-5-6'),
   /** Only for tests. */
   AI_URL: z.url().optional(),
+  /** Lets webhooks and links reach this computer. Only for development and tests. */
+  ALLOW_LOCAL_LINKS: flag.default(false),
   DEADLINE_ALERT_HOURS: z.coerce.number().default(4),
   API_URL: z.url().default('http://localhost:3000'),
   SMTP_URL: z.string().default('smtp://localhost:1025'),

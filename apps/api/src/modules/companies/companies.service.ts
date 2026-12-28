@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { companyInput, newCompanyInput } from '@gulf/contracts';
 import { isSaudiTaxNumber, isUaeTaxNumber, type Country } from '@gulf/core';
@@ -26,9 +27,13 @@ export class CompaniesService {
     throw new AppError(400, message, { problems: [{ field: 'taxNumber', message }] });
   }
 
-  /** A new company starts with one main branch. */
-  async create(trx: Trx, input: z.output<typeof newCompanyInput>) {
+  create(trx: Trx, input: z.output<typeof newCompanyInput>) {
     this.checkTaxNumber(input.country, input.taxNumber);
+    return this.insert(trx, input);
+  }
+
+  /** A new company starts with one main branch. */
+  private async insert(trx: Trx, input: z.output<typeof newCompanyInput> & { testOf?: string }) {
     const company = await trx.insertInto('companies').values(input).returningAll().executeTakeFirstOrThrow();
     await this.branches.insert(trx, company, {
       name: 'Main',
@@ -43,6 +48,35 @@ export class CompaniesService {
       postalCode: null,
     });
     return company;
+  }
+
+  /**
+   * The twin for trying things. It has an invented tax number, so nobody can mistake its
+   * invoices for real ones, and it can never connect to ZATCA.
+   */
+  async testCompany(trx: Trx, companyId: string): Promise<{ id: string; isNew: boolean }> {
+    const real = await trx
+      .selectFrom('companies')
+      .selectAll()
+      .where('id', '=', companyId)
+      .forUpdate()
+      .executeTakeFirstOrThrow();
+    const known = await trx
+      .selectFrom('companies')
+      .select('id')
+      .where('testOf', '=', companyId)
+      .executeTakeFirst();
+    if (known) return { id: known.id, isNew: false };
+    const { id: _, createdAt: __, updatedAt: ___, ...details } = real;
+    const middle = String(randomInt(1e9)).padStart(9, '0');
+    const { id } = await this.insert(trx, {
+      ...details,
+      country: real.country as Country,
+      legalName: `${real.legalName} (test)`,
+      taxNumber: `${real.country === 'SA' ? '399' : '199'}${middle}003`,
+      testOf: companyId,
+    });
+    return { id, isNew: true };
   }
 
   get(session: Session) {

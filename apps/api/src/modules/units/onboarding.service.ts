@@ -45,6 +45,7 @@ export class OnboardingService {
 
   async addSandboxUnit(session: Session, input: z.output<typeof sandboxUnitInput>) {
     if (session.country !== 'SA') throw conflict('Only a Saudi company has units.');
+    if (session.isTest) throw conflict('A test company never connects to ZATCA. Use the real company.');
     const company = await this.db
       .selectFrom('companies')
       .selectAll()

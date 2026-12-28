@@ -3,18 +3,16 @@ import { canMove } from '@gulf/core';
 import { sql } from 'kysely';
 import { conflict, notFound } from '../../common/errors.js';
 import type { Session } from '../../common/session.js';
+import { waitAfter } from '../../common/wait.js';
 import { Config } from '../../config/config.js';
 import { Database, type Trx } from '../../database/database.js';
 import { AuditService } from '../audit/audit.service.js';
+import { WebhooksService } from '../developer/webhooks.service.js';
 import { insertFindings } from '../invoices/checks.service.js';
 import type { FinalAnswer, NoReply } from './outcome.js';
 import { SendQueue } from './send-queue.js';
 
 const OPEN = ['queued', 'sending'] as const;
-
-/** Each wait is twice as long as the one before, up to a limit. */
-export const waitAfter = (tryNumber: number, baseMs: number, maxMs: number): number =>
-  Math.min(baseMs * 2 ** Math.min(tryNumber - 1, 30), maxMs);
 
 /** The only place that writes the result of a try and moves the invoice with it. */
 @Injectable()
@@ -24,6 +22,7 @@ export class TrackerService {
     private readonly db: Database,
     private readonly queue: SendQueue,
     private readonly audit: AuditService,
+    private readonly webhooks: WebhooksService,
   ) {}
 
   /**
@@ -40,7 +39,7 @@ export class TrackerService {
         .executeTakeFirstOrThrow();
       const invoice = await trx
         .selectFrom('invoices')
-        .select(['id', 'number', 'status'])
+        .select(['id', 'number', 'status', 'type', 'grandTotal', 'currency'])
         .where('id', '=', document.invoiceId)
         .forUpdate()
         .executeTakeFirstOrThrow();
@@ -78,6 +77,10 @@ export class TrackerService {
         entityId: invoice.id,
         before: { status: invoice.status },
         after: { status },
+      });
+      await this.webhooks.publish(trx, document.companyId, `invoice.${status}`, {
+        invoice: { ...invoice, status, uuid: document.uuid },
+        problems: answer.findings.map(({ code, level, message }) => ({ code, level, message })),
       });
       if (status === 'rejected') {
         const reasons = answer.findings

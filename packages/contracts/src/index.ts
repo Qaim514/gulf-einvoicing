@@ -272,6 +272,28 @@ export const orderChoice = z.object({ orderId: optionalId });
 export const decisionInput = z.object({ note: optionalText(500) });
 export const signalDecision = z.object({ isFine: z.boolean(), note: text(500) });
 
+export const apiKeyInput = z.object({
+  name: text(60),
+  /** A key can never be an owner, so it cannot make other keys or let people in. */
+  role: z.enum(['accountant', 'viewer']).default('accountant'),
+  branchId: optionalId,
+});
+export type ApiKeyInput = z.input<typeof apiKeyInput>;
+export const webhookEvents = [
+  'invoice.issued',
+  'invoice.accepted',
+  'invoice.rejected',
+  'received_invoice.arrived',
+] as const;
+export type WebhookEvent = (typeof webhookEvents)[number];
+export const webhookInput = z.object({
+  url: z
+    .url({ protocol: /^https?$/, error: 'Enter a full address, for example https://example.com/hook' })
+    .max(500),
+  events: z.array(z.enum(webhookEvents)).min(1, 'Choose at least one event'),
+});
+export type WebhookInput = z.input<typeof webhookInput>;
+
 export const PAYMENT_MEANS = [
   { code: '10', label: 'Cash' },
   { code: '30', label: 'Bank transfer' },
