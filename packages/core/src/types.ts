@@ -74,6 +74,8 @@ export interface InvoiceModel {
   exchangeRate: string;
   paymentMeansCode?: string | null;
   note?: string | null;
+  /** The number of the customer's purchase order. */
+  orderReference?: string | null;
   originalNumber?: string | null;
   originalIssueDate?: string | null;
   creditReasonCode?: string | null;

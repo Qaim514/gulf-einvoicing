@@ -61,6 +61,12 @@ export function InvoicePaper({
             <dd>{showDate(invoice.supplyDate)}</dd>
           </>
         )}
+        {invoice.orderReference && (
+          <>
+            <dt>Your order</dt>
+            <dd>{invoice.orderReference}</dd>
+          </>
+        )}
         {invoice.dueDate && (
           <>
             <dt>Due</dt>

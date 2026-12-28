@@ -111,6 +111,7 @@ export interface Invoice {
   paymentMeansCode: string | null;
   transactionType: string | null;
   note: string | null;
+  orderReference: string | null;
   taxableTotal: string;
   taxTotal: string;
   grandTotal: string;

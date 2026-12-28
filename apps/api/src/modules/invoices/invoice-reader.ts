@@ -121,6 +121,7 @@ export class InvoiceReader {
       exchangeRate: invoice.exchangeRate,
       paymentMeansCode: invoice.paymentMeansCode,
       note: invoice.note,
+      orderReference: invoice.orderReference,
       originalNumber: original?.number,
       originalIssueDate: original?.issueDate,
       creditReasonCode: invoice.creditReasonCode,

@@ -51,6 +51,8 @@ export class UnreadableInvoice extends Error {}
 
 /** Reads an invoice or credit note in the official XML format of either country. */
 export function readInvoiceXml(xml: string): ReadInvoice {
+  // An official invoice has no document type. One in a file is a known way to attack an XML reader.
+  if (/<!DOCTYPE/i.test(xml)) throw new UnreadableInvoice('This XML file has a part that is not allowed.');
   let root: Element;
   try {
     root = new DOMParser({

@@ -36,6 +36,7 @@ export async function startApp(
   const providerServer = await provider.listen(0);
   // The provider calls back to the app, so the app's address must be known before it starts.
   const port = await freePort();
+  provider.options.appUrl = `http://localhost:${port}`;
   const config = loadConfig({
     DATABASE_URL: await copyDatabase(),
     REDIS_URL: process.env['TEST_REDIS_URL'] ?? 'redis://localhost:6379',
@@ -119,11 +120,12 @@ export class Client {
     headers: Record<string, string> = {},
   ): Promise<Answer> {
     const isText = typeof body === 'string';
+    const textType = isText && body.startsWith('<') ? 'application/xml' : 'text/csv';
     const response = await fetch(this.url + path, {
       method,
       headers: {
         cookie: this.cookie,
-        ...(body === undefined ? {} : { 'content-type': isText ? 'text/csv' : 'application/json' }),
+        ...(body === undefined ? {} : { 'content-type': isText ? textType : 'application/json' }),
         ...headers,
       },
       body: body === undefined ? undefined : isText ? body : JSON.stringify(body),

@@ -43,6 +43,7 @@ services:
   fake-provider:
     build: { context: .., target: fake-provider }
     env_file: ../.env
+    environment: { API_URL: 'http://api:3000' }
     restart: unless-stopped
   web:
     build: { context: .., target: web }

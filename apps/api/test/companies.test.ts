@@ -104,6 +104,39 @@ describe('advanced 4: many companies', () => {
       })
       .returning('id')
       .executeTakeFirstOrThrow();
+    const supplier = (await mine.client.post('/suppliers', { legalName: 'Secret supplier' })).body.id;
+    const orders = (
+      await mine.client.post('/purchase-orders', {
+        supplierId: supplier,
+        number: 'PO-1',
+        lines: [{ name: 'Secret thing', quantity: '1', unitPrice: '1' }],
+      })
+    ).body.id;
+    const owner = { companyId: me.companyId as string };
+    const { id: received } = await app.db
+      .insertInto('receivedInvoices')
+      .values({
+        ...owner,
+        supplierId: supplier,
+        source: 'upload',
+        type: 'invoice',
+        number: 'Secret 1',
+        uuid: randomUUID(),
+        issueDate: '2026-12-01',
+        currency: 'SAR',
+        taxableTotal: '1',
+        taxTotal: '0',
+        grandTotal: '1',
+        xml: '<Secret/>',
+        sha256: 'x',
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const { id: signals } = await app.db
+      .insertInto('signals')
+      .values({ ...owner, receivedId: received, kind: 'tax', code: 'tax-rate', message: 'Secret' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
     const ids: Record<string, string> = {
       invoices: invoiceId,
       documents: documentId,
@@ -116,6 +149,10 @@ describe('advanced 4: many companies', () => {
       fixes: (await mine.client.post(`/invoices/${broken}/fixes`)).body.suggestions[0].id,
       reconciliations: compared.body.id,
       replays,
+      suppliers: supplier,
+      'purchase-orders': orders,
+      received,
+      signals,
     };
     // The list comes from the running app, so a new route cannot be forgotten here.
     const router = app.app.getHttpAdapter().getInstance().router as {
@@ -132,6 +169,14 @@ describe('advanced 4: many companies', () => {
       'PUT /products/:id': { kind: 'service', name: 'X', unitCode: 'HUR', unitPrice: '1', taxCategory: 'S' },
       'PUT /branches/:id': { name: 'Changed' },
       'POST /invoices/:id/credit-notes': { reason: 'Changed' },
+      'PUT /suppliers/:id': { legalName: 'Changed' },
+      'PUT /purchase-orders/:id': {
+        supplierId: supplier,
+        number: 'X',
+        lines: [{ name: 'X', quantity: '1', unitPrice: '1' }],
+      },
+      'POST /received/:id/refuse': { note: 'Changed' },
+      'POST /signals/:id/decide': { isFine: true, note: 'Changed' },
     };
     for (const { method, path } of routes) {
       const id = ids[path.split('/')[1]!];

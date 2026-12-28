@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api';
 import { showTime } from '../format';
-import { ChecksNav } from '../parts/ChecksNav';
+import { ChecksNav } from '../parts/Tabs';
 
 interface Entry {
   id: string;

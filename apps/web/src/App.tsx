@@ -14,7 +14,12 @@ import { InvoicesPage } from './pages/InvoicesPage';
 import { LoginPage } from './pages/LoginPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { PurchaseOrderFormPage, PurchaseOrderPage } from './pages/PurchaseOrderPage';
+import { PurchaseOrdersPage } from './pages/PurchaseOrdersPage';
+import { ReceivedInvoicePage } from './pages/ReceivedInvoicePage';
+import { ReceivedPage } from './pages/ReceivedPage';
 import { RulesPage } from './pages/RulesPage';
+import { SuppliersPage } from './pages/SuppliersPage';
 import { TestProviderPage } from './pages/TestProviderPage';
 import { SessionContext } from './session';
 import type { Session } from './types';
@@ -50,6 +55,14 @@ export function App() {
           <Route path="/customers" element={<CustomersPage />} />
           <Route path="/products" element={<ProductsPage />} />
           <Route path="/company" element={<CompanyPage />} />
+          <Route path="/purchasing" element={<Navigate to="/purchasing/invoices" replace />} />
+          <Route path="/purchasing/invoices" element={<ReceivedPage />} />
+          <Route path="/purchasing/invoices/:id" element={<ReceivedInvoicePage />} />
+          <Route path="/purchasing/orders" element={<PurchaseOrdersPage />} />
+          <Route path="/purchasing/orders/new" element={<PurchaseOrderFormPage />} />
+          <Route path="/purchasing/orders/:id" element={<PurchaseOrderPage />} />
+          <Route path="/purchasing/orders/:id/edit" element={<PurchaseOrderFormPage />} />
+          <Route path="/purchasing/suppliers" element={<SuppliersPage />} />
           <Route path="/companies/new" element={<AddCompanyPage />} />
           <Route path="/checks" element={<Navigate to="/checks/compare" replace />} />
           <Route path="/checks/compare" element={<ComparePage />} />
@@ -66,6 +79,7 @@ export function App() {
 const LINKS = [
   ['/', 'Today'],
   ['/invoices', 'Invoices'],
+  ['/purchasing', 'Purchasing'],
   ['/customers', 'Customers'],
   ['/products', 'Products'],
   ['/checks', 'Checks'],
@@ -74,7 +88,7 @@ const LINKS = [
 ] as const;
 
 /** Pages about the whole company. People who work in one branch do not have them. */
-const FOR_ALL_BRANCHES = new Set<string>(['/checks', '/company']);
+const FOR_ALL_BRANCHES = new Set<string>(['/purchasing', '/checks', '/company']);
 
 function TopBar({ session }: { session: Session }) {
   const queries = useQueryClient();

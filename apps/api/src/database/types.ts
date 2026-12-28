@@ -206,6 +206,7 @@ export interface Invoices {
   lineTotal: Generated<Numeric>;
   note: string | null;
   number: string | null;
+  orderReference: string | null;
   originalInvoiceId: string | null;
   paymentMeansCode: string | null;
   sellerSnapshot: Json | null;
@@ -251,6 +252,67 @@ export interface Products {
   unitCode: string;
   unitPrice: Numeric;
   updatedAt: Generated<Timestamp>;
+}
+
+export interface PurchaseOrderLines {
+  companyId: string;
+  id: Generated<string>;
+  name: string;
+  orderId: string;
+  position: number;
+  quantity: Numeric;
+  unitPrice: Numeric;
+}
+
+export interface PurchaseOrders {
+  closedAt: Timestamp | null;
+  companyId: string;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  currency: string;
+  id: Generated<string>;
+  number: string;
+  orderDate: string;
+  supplierId: string;
+}
+
+export interface ReceivedInvoiceLines {
+  companyId: string;
+  name: string;
+  netAmount: Numeric;
+  orderLine: number | null;
+  position: number;
+  quantity: Numeric;
+  receivedId: string;
+  taxRate: Numeric | null;
+  unitCode: string;
+  unitPrice: Numeric;
+}
+
+export interface ReceivedInvoices {
+  bankAccount: string | null;
+  companyId: string;
+  currency: string;
+  decidedAt: Timestamp | null;
+  decidedBy: string | null;
+  decisionNote: string | null;
+  differences: Generated<Json>;
+  dueDate: string | null;
+  grandTotal: Numeric;
+  id: Generated<string>;
+  issueDate: string;
+  number: string;
+  orderId: string | null;
+  receivedAt: Generated<Timestamp>;
+  sha256: string;
+  source: string;
+  status: Generated<string>;
+  supplierId: string;
+  taxableTotal: Numeric;
+  taxTotal: Numeric;
+  type: InvoiceType;
+  uuid: string;
+  xml: string;
 }
 
 export interface ReconciliationDifferences {
@@ -332,6 +394,21 @@ export interface RuleResults {
   source: string;
 }
 
+export interface Signals {
+  code: string;
+  companyId: string;
+  createdAt: Generated<Timestamp>;
+  decidedAt: Timestamp | null;
+  decidedBy: string | null;
+  id: Generated<string>;
+  kind: string;
+  message: string;
+  note: string | null;
+  otherId: string | null;
+  receivedId: string;
+  status: Generated<string>;
+}
+
 export interface Submissions {
   channel: SendChannel;
   companyId: string;
@@ -347,6 +424,18 @@ export interface Submissions {
   sentAt: Timestamp | null;
   tryNumber: number;
   unitId: string | null;
+}
+
+export interface Suppliers {
+  archivedAt: Timestamp | null;
+  bankAccount: string | null;
+  companyId: string;
+  createdAt: Generated<Timestamp>;
+  email: string | null;
+  id: Generated<string>;
+  legalName: string;
+  taxNumber: string | null;
+  updatedAt: Generated<Timestamp>;
 }
 
 export interface Units {
@@ -386,13 +475,19 @@ export interface DB {
   memberships: Memberships;
   numberSeries: NumberSeries;
   products: Products;
+  purchaseOrderLines: PurchaseOrderLines;
+  purchaseOrders: PurchaseOrders;
+  receivedInvoiceLines: ReceivedInvoiceLines;
+  receivedInvoices: ReceivedInvoices;
   reconciliationDifferences: ReconciliationDifferences;
   reconciliations: Reconciliations;
   replayFindings: ReplayFindings;
   replays: Replays;
   requestKeys: RequestKeys;
   ruleResults: RuleResults;
+  signals: Signals;
   submissions: Submissions;
+  suppliers: Suppliers;
   units: Units;
   users: Users;
 }

@@ -41,6 +41,7 @@ interface Draft {
   dueDate: string;
   paymentMeansCode: string;
   note: string;
+  orderReference: string;
   lines: DraftLine[];
 }
 
@@ -77,6 +78,7 @@ function toDraft({ invoice, lines }: Details): Draft {
     dueDate: invoice.dueDate ?? '',
     paymentMeansCode: invoice.paymentMeansCode ?? '',
     note: invoice.note ?? '',
+    orderReference: invoice.orderReference ?? '',
     lines: lines.map((line) => ({
       key: ++nextKey,
       productId: line.productId ?? '',
@@ -115,6 +117,7 @@ export function InvoiceFormPage() {
         dueDate: '',
         paymentMeansCode: '',
         note: '',
+        orderReference: '',
         lines: [emptyLine()],
       };
   return <InvoiceForm key={id ?? 'new'} id={id} start={start} country={country} saved={saved.data} />;
@@ -357,7 +360,14 @@ function InvoiceForm({
           Add a line
         </button>
       </fieldset>
-      <TextField {...text('note')} label="Note on the invoice" wide />
+      <div className="grid">
+        <TextField
+          {...text('orderReference')}
+          label="Their purchase order"
+          hint="If the customer gave you a number"
+        />
+        <TextField {...text('note')} label="Note on the invoice" wide />
+      </div>
       <div className="form-end">
         <dl className="totals">
           <dt>Without tax</dt>

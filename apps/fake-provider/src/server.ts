@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import { inspectSaudiXml, isSigned, localDateTime, readInvoiceXml, signMessage } from '@gulf/core';
 import { officialRulesFor, OfficialValidator } from '@gulf/validators';
 import { z } from 'zod';
+import { FakeSupplier, supplierRequest } from './supplier.js';
 
 const run = promisify(execFile);
 const modes = ['accept', 'reject', 'delay', 'silent', 'answer_twice', 'broken'] as const;
@@ -53,6 +54,8 @@ export interface FakeProviderOptions {
   secret: string;
   /** The official rule files. Without them only the file's own hash and signature are checked. */
   rulesDir?: string;
+  /** Where the app listens, to bring it invoices from suppliers. */
+  appUrl?: string;
 }
 
 /** Plays the UAE provider and ZATCA. It keeps everything in memory and sends nothing anywhere else. */
@@ -64,12 +67,13 @@ export class FakeProvider {
   readonly received = new Map<string, Received>();
   statement: StatementLine[] = [];
   private readonly inStatement = new Set<string>();
+  private readonly supplier = new FakeSupplier();
   private readonly validator?: OfficialValidator;
   private readonly hanging = new Set<ServerResponse>();
   /** Certificate requests by their number, for the last step of getting a certificate. */
   private readonly requests = new Map<string, string>();
 
-  constructor(private readonly options: FakeProviderOptions) {
+  constructor(readonly options: FakeProviderOptions) {
     if (options.rulesDir) this.validator = new OfficialValidator(options.rulesDir);
   }
 
@@ -113,6 +117,7 @@ export class FakeProvider {
         ? this.json(response, 200, { number: line.number })
         : this.json(response, 409, { message: 'The provider has no accepted invoice yet. Send one first.' });
     }
+    if (route === 'POST /control/supplier-invoice') return this.sendSupplierInvoice(response, body);
     if (route === 'GET /ae/statement') return this.giveStatement(request, response);
     if (route === 'POST /ae/invoices') return this.takeUae(request, response, body);
     if (route === 'POST /zatca/invoices/clearance/single') return this.takeSaudi(response, body, true);
@@ -225,6 +230,17 @@ export class FakeProvider {
     if (kind === 'double') this.statement.push({ ...line });
     if (kind === 'change') this.statement[index] = { ...line, total: (Number(line.total) + 1).toFixed(2) };
     return line;
+  }
+
+  /** In the UAE the provider brings the invoice to the app. In Saudi Arabia the supplier sends the file. */
+  private async sendSupplierInvoice(response: ServerResponse, raw: string): Promise<void> {
+    const request = supplierRequest.parse(JSON.parse(raw));
+    const { number, xml } = await this.supplier.makeInvoice(request);
+    if (request.country === 'SA') return this.json(response, 200, { number, xml });
+    const url = `${this.options.appUrl ?? 'http://localhost:3000'}/provider-callbacks/ae/received`;
+    const didArrive = await this.callBack(url, { xml: Buffer.from(xml).toString('base64') });
+    if (didArrive) return this.json(response, 200, { number });
+    this.json(response, 502, { message: 'The app did not take the invoice.' });
   }
 
   private giveStatement(request: IncomingMessage, response: ServerResponse): void {

@@ -7,7 +7,9 @@ import {
   type LineFields,
   newBranchInput,
   productInput,
+  purchaseOrderInput,
   registerInput,
+  supplierInput,
 } from '@gulf/contracts';
 import { addDays, localDateTime } from '@gulf/core';
 import { AppModule } from './app.module.js';
@@ -17,6 +19,8 @@ import { BranchesService } from './modules/companies/branches.service.js';
 import { CustomersService } from './modules/customers/customers.js';
 import { InvoicesService } from './modules/invoices/invoices.service.js';
 import { IssueService } from './modules/invoices/issue.service.js';
+import { PurchaseOrdersService } from './modules/purchasing/purchase-orders.service.js';
+import { SuppliersService } from './modules/purchasing/suppliers.service.js';
 import { ProductsService } from './modules/products/products.js';
 
 /** Invented companies for a demo. Their tax numbers only have the right shape. */
@@ -43,6 +47,7 @@ const DEMOS = [
       postalCode: '23333',
     },
     name: 'saudi',
+    supplier: { name: 'Red Sea Paper', taxNumber: '300555666700003' },
     branch: {
       name: 'Jeddah',
       code: 'JED',
@@ -104,6 +109,7 @@ const DEMOS = [
       regionCode: 'DXB',
     },
     name: 'uae',
+    supplier: { name: 'Desert Paper Trading LLC', taxNumber: '100555666700003' },
     branch: {
       name: 'Abu Dhabi',
       code: 'AUH',
@@ -184,6 +190,24 @@ for (const demo of DEMOS) {
   } as const;
   for (const product of [consulting, printer])
     await app.get(ProductsService).create(session, productInput.parse(product));
+
+  const supplier = await app
+    .get(SuppliersService)
+    .create(
+      session,
+      supplierInput.parse({ legalName: demo.supplier.name, taxNumber: demo.supplier.taxNumber }),
+    );
+  await app.get(PurchaseOrdersService).create(
+    session,
+    purchaseOrderInput.parse({
+      supplierId: supplier.id,
+      number: 'PO-1001',
+      lines: [
+        { name: 'A4 paper, 500 sheets', quantity: '200', unitPrice: '14.5' },
+        { name: 'Receipt rolls, box of 50', quantity: '30', unitPrice: '96' },
+      ],
+    }),
+  );
 
   const today = localDateTime(session.country, new Date()).date;
   const base = {

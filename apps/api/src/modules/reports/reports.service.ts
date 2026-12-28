@@ -51,7 +51,7 @@ export class ReportsService {
   }
 
   async dashboard(session: Session) {
-    const [counts, waiting, attention] = await Promise.all([
+    const [counts, waiting, attention, received] = await Promise.all([
       this.db
         .selectFrom('invoices')
         .select((eb) => ['status', eb.fn.countAll<string>().as('count')])
@@ -71,9 +71,26 @@ export class ReportsService {
         .limit(200)
         .execute(),
       this.attention(session),
+      session.branchId ? { waiting: 0, warnings: 0 } : this.received(session),
     ]);
     const byStatus = Object.fromEntries(counts.map((row) => [row.status, Number(row.count)]));
-    return { counts: { draft: 0, issued: 0, accepted: 0, rejected: 0, ...byStatus }, waiting, attention };
+    return {
+      counts: { draft: 0, issued: 0, accepted: 0, rejected: 0, ...byStatus },
+      waiting,
+      attention,
+      received,
+    };
+  }
+
+  /** Invoices from suppliers that wait for a decision, and how many of them have an open warning. */
+  private async received(session: Session): Promise<{ waiting: number; warnings: number }> {
+    const { rows } = await sql<{ waiting: number; warnings: number }>`
+      select count(*)::int as waiting,
+        count(*) filter (where exists (select from signals s where s.received_id = r.id and s.status <> 'fine'))::int as warnings
+      from received_invoices r where r.company_id = ${session.companyId} and r.status = 'waiting'`.execute(
+      this.db,
+    );
+    return rows[0]!;
   }
 
   async auditLog(session: Session, page: number) {

@@ -10,6 +10,7 @@ interface Dashboard {
   counts: Record<InvoiceStatus, number>;
   waiting: Waiting[];
   attention: AttentionItem[];
+  received: { waiting: number; warnings: number };
 }
 const PROBLEMS = {
   late: { label: 'Late', tone: 'bad' },
@@ -34,8 +35,8 @@ export function DashboardPage() {
     refetchInterval: 5_000,
   });
   if (!data) return null;
-  const { counts, attention, waiting } = data;
-  const isNew = Object.values(counts).every((count) => count === 0);
+  const { counts, attention, waiting, received } = data;
+  const isNew = received.waiting === 0 && Object.values(counts).every((count) => count === 0);
   if (isNew)
     return (
       <section className="empty">
@@ -56,6 +57,17 @@ export function DashboardPage() {
             : `${attention.length} invoices need you`}
       </h1>
       <DeadlineLine waiting={waiting} hours={country === 'SA' ? 24 : 14 * 24} />
+      {received.waiting > 0 && (
+        <p className={`notice ${received.warnings > 0 ? 'wait' : 'plain'}`}>
+          <span>
+            {received.waiting === 1
+              ? '1 invoice from a supplier waits'
+              : `${received.waiting} invoices from suppliers wait`}{' '}
+            for a decision{received.warnings > 0 && `, ${received.warnings} with a warning`}.
+          </span>
+          <Link to="/purchasing/invoices">Open them</Link>
+        </p>
+      )}
       {attention.length > 0 && (
         <div className="table-frame">
           <table>

@@ -91,6 +91,7 @@ export function buildSaudiXml(invoice: InvoiceModel): string {
     leaf('cbc:Note', invoice.note),
     leaf('cbc:DocumentCurrencyCode', currency),
     leaf('cbc:TaxCurrencyCode', 'SAR'),
+    node('cac:OrderReference', leaf('cbc:ID', invoice.orderReference)),
     node(
       'cac:BillingReference',
       node('cac:InvoiceDocumentReference', leaf('cbc:ID', invoice.originalNumber)),
@@ -113,6 +114,10 @@ export function buildSaudiXml(invoice: InvoiceModel): string {
       'cac:PaymentMeans',
       leaf('cbc:PaymentMeansCode', invoice.paymentMeansCode ?? (isCredit ? '1' : null)),
       leaf('cbc:InstructionNote', isCredit ? invoice.creditReason : null),
+      node(
+        'cac:PayeeFinancialAccount',
+        leaf('cbc:ID', !isCredit && invoice.paymentMeansCode === '30' ? seller.bankAccount : null),
+      ),
     ),
     node(
       'cac:TaxTotal',

@@ -31,6 +31,10 @@ export const roles = ['owner', 'accountant', 'viewer'] as const;
 export type Role = (typeof roles)[number];
 const password = z.string().min(10, 'Use at least 10 characters').max(200);
 const email = z.email('Enter a valid email address').transform((value) => value.toLowerCase());
+const optionalEmail = z
+  .union([email, z.literal('')])
+  .nullish()
+  .transform((value) => value || null);
 
 export const addressFields = {
   street: optionalText(),
@@ -106,10 +110,7 @@ export const customerInput = z.object({
   ...registrationFields,
   electronicAddressScheme: optionalText(10),
   electronicAddress: optionalText(100),
-  email: z
-    .union([email, z.literal('')])
-    .nullish()
-    .transform((value) => value || null),
+  email: optionalEmail,
   ...addressFields,
   country: z.string().regex(/^[A-Z]{2}$/, 'Use a two-letter country code'),
 });
@@ -181,6 +182,8 @@ export const invoiceInput = z.object({
   paymentMeansCode: optionalText(5),
   transactionType: optionalText(8),
   note: optionalText(1000),
+  /** The number of the customer's purchase order. */
+  orderReference: optionalText(50),
   lines: z.array(lineInput).max(500).default([]),
 });
 export type InvoiceInput = z.input<typeof invoiceInput>;
@@ -229,6 +232,45 @@ export const replayInput = z.object({ ...days, ruleDate: date }).superRefine(inO
 export const issueManyInput = z.object({
   ids: z.array(z.uuid()).min(1, 'Choose at least one invoice').max(200, 'Choose at most 200 invoices'),
 });
+
+export const supplierInput = z.object({
+  legalName: text(),
+  taxNumber: optionalText(20),
+  bankAccount: optionalText(50),
+  email: optionalEmail,
+});
+export type SupplierInput = z.input<typeof supplierInput>;
+export const purchaseOrderInput = z.object({
+  supplierId: z.uuid('Choose a supplier'),
+  number: text(50),
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/, 'Use a three-letter currency code')
+    .optional(),
+  orderDate: optionalDate,
+  lines: z
+    .array(
+      z.object({
+        name: text(),
+        quantity: decimal(6, 'Enter a quantity with at most 6 decimals').refine(
+          (value) => Number(value) > 0,
+          'The quantity must be above zero',
+        ),
+        unitPrice: decimal(6, 'Enter a price with at most 6 decimals'),
+      }),
+    )
+    .min(1, 'Add at least one line')
+    .max(200),
+});
+export type PurchaseOrderInput = z.input<typeof purchaseOrderInput>;
+export const receivedQuery = z.object({
+  search: z.string().trim().max(100).optional(),
+  status: z.enum(['waiting', 'approved', 'refused']).optional(),
+});
+export const orderChoice = z.object({ orderId: optionalId });
+/** A reason is needed to refuse an invoice, or to approve one that is different from its order. */
+export const decisionInput = z.object({ note: optionalText(500) });
+export const signalDecision = z.object({ isFine: z.boolean(), note: text(500) });
 
 export const PAYMENT_MEANS = [
   { code: '10', label: 'Cash' },

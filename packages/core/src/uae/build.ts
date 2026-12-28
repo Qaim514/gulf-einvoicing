@@ -132,6 +132,7 @@ export function buildUaeXml(invoice: InvoiceModel): string {
         leaf('cbc:ResponseCode', invoice.creditReasonCode),
         leaf('cbc:Description', invoice.creditReason),
       ),
+    node('cac:OrderReference', leaf('cbc:ID', invoice.orderReference)),
     isCredit &&
       invoice.creditReasonCode !== 'VD' &&
       node(

@@ -22,12 +22,14 @@ async function call<T>(
   headers: Record<string, string> = {},
 ): Promise<T> {
   const isText = typeof body === 'string';
+  // The two kinds of files that the app takes in: official XML, and CSV lists.
+  const textType = isText && body.trimStart().startsWith('<') ? 'application/xml' : 'text/csv';
   let response: Response;
   try {
     response = await fetch(url, {
       method,
       headers: {
-        ...(body === undefined ? {} : { 'content-type': isText ? 'text/csv' : 'application/json' }),
+        ...(body === undefined ? {} : { 'content-type': isText ? textType : 'application/json' }),
         ...headers,
       },
       body: body === undefined ? undefined : isText ? body : JSON.stringify(body),
@@ -58,5 +60,7 @@ export const fake = {
   get: <T>() => call<T>('GET', '/fake/control'),
   put: <T>(body: unknown) => call<T>('PUT', '/fake/control', body),
   spoil: <T>(body: unknown) => call<T>('POST', '/fake/control/mistake', body),
+  supplierInvoice: (body: unknown) =>
+    call<{ number: string; xml?: string }>('POST', '/fake/control/supplier-invoice', body),
   clear: <T>() => call<T>('DELETE', '/fake/control/received'),
 };

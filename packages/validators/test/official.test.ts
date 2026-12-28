@@ -42,6 +42,14 @@ describe('ZATCA rule files accept', () => {
     ],
     ['discounts and mixed tax types', saudiInvoice({}, mixed('15', 'VATEX-SA-35', 'VATEX-SA-30'))],
     ['another currency', saudiInvoice({ currency: 'USD', exchangeRate: '3.75' })],
+    [
+      'a bank transfer for a purchase order',
+      saudiInvoice({
+        orderReference: 'PO-1',
+        paymentMeansCode: '30',
+        seller: { ...saudiInvoice().seller, bankAccount: 'SA0380000000608010167519' },
+      }),
+    ],
     ['special characters', saudiInvoice({ note: 'Tom & "Jerry" <test> شكرا' })],
   ])('%s', async (_, invoice) => {
     expect(await check(invoice)).toEqual([]);
@@ -84,6 +92,7 @@ describe('PINT AE 1.0.5 rule files accept', () => {
         creditReason: 'Goods returned',
       }),
     ],
+    ['an invoice for a purchase order', uaeInvoice({ orderReference: 'PO-1' })],
     ['a cash invoice', uaeInvoice({ paymentMeansCode: '10' })],
   ])('%s', async (_, invoice) => {
     expect(await check(invoice)).toEqual([]);

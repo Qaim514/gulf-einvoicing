@@ -30,6 +30,16 @@ import { InvoicesController } from './modules/invoices/invoices.controller.js';
 import { InvoicesService } from './modules/invoices/invoices.service.js';
 import { IssueService } from './modules/invoices/issue.service.js';
 import { ProductsController, ProductsService } from './modules/products/products.js';
+import { MatchingService } from './modules/purchasing/matching.service.js';
+import { PurchaseOrdersService } from './modules/purchasing/purchase-orders.service.js';
+import {
+  PurchaseOrdersController,
+  ReceivedController,
+  SignalsController,
+  SuppliersController,
+} from './modules/purchasing/purchasing.controllers.js';
+import { ReceivedService } from './modules/purchasing/received.service.js';
+import { SuppliersService } from './modules/purchasing/suppliers.service.js';
 import { ProviderStatementClient } from './modules/reconciliations/provider-statement.client.js';
 import { ReconciliationsController } from './modules/reconciliations/reconciliations.controller.js';
 import { ReconciliationsService } from './modules/reconciliations/reconciliations.service.js';
@@ -65,9 +75,12 @@ const services: Provider[] = [
   InvoiceReader,
   InvoicesService,
   IssueService,
+  MatchingService,
   OnboardingService,
   ProductsService,
   ProviderStatementClient,
+  PurchaseOrdersService,
+  ReceivedService,
   ReconciliationsService,
   ReplaysService,
   ReportsService,
@@ -75,6 +88,7 @@ const services: Provider[] = [
   SecretStore,
   SenderService,
   SendQueue,
+  SuppliersService,
   TrackerService,
   UnitsService,
 ];
@@ -98,9 +112,13 @@ export class AppModule implements OnApplicationShutdown {
         ImportsController,
         InvoicesController,
         ProductsController,
+        PurchaseOrdersController,
+        ReceivedController,
         ReconciliationsController,
         ReportsController,
         RulesController,
+        SignalsController,
+        SuppliersController,
       ],
       providers: [
         { provide: Config, useValue: config },

@@ -4,10 +4,10 @@ import type { Database } from '../database/database.js';
 import { notFound } from './errors.js';
 import type { Session } from './session.js';
 
-type Table = 'customers' | 'products';
+type Table = 'customers' | 'products' | 'suppliers';
 
 /**
- * Create, read, change and archive for the two simple lists. Every query filters by
+ * Create, read, change and archive for the simple lists. Every query filters by
  * company, and nothing is deleted, because old invoices still point to it.
  */
 export abstract class RecordsService<T extends Table, Values extends object> {
@@ -21,7 +21,7 @@ export abstract class RecordsService<T extends Table, Values extends object> {
     protected readonly audit: AuditService,
   ) {}
 
-  // Kysely cannot type a table chosen at run time, so the two subclasses fix the types.
+  // Kysely cannot type a table chosen at run time, so the subclasses fix the types.
   private get any() {
     return this.db as any;
   }

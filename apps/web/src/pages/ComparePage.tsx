@@ -3,7 +3,7 @@ import { type FormEvent, useState } from 'react';
 import { Link } from 'react-router';
 import { api, type ApiError } from '../api';
 import { monthsAgo, showDate, showTime, today } from '../format';
-import { ChecksNav } from '../parts/ChecksNav';
+import { ChecksNav } from '../parts/Tabs';
 import { FormError, readForm, TextField } from '../parts/fields';
 import { useCanEdit, useSession } from '../session';
 

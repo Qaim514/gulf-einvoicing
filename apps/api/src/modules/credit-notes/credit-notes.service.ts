@@ -79,6 +79,7 @@ export class CreditNotesService {
             paymentMeansCode: original.paymentMeansCode,
             transactionType: original.transactionType,
             note: null,
+            orderReference: original.orderReference,
             lines: credited,
           },
           { originalInvoiceId: original.id, creditReason: input.reason, creditReasonCode: input.reasonCode },
