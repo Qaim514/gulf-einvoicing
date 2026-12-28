@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api';
 import { showTime } from '../format';
+import { ChecksNav } from '../parts/ChecksNav';
 
 interface Entry {
   id: string;
@@ -52,6 +53,7 @@ export function AuditPage() {
   });
   return (
     <>
+      <ChecksNav />
       <h1>History</h1>
       <p>Every change, with its person and time. Nobody can edit or delete this list.</p>
       <div className="table-frame">

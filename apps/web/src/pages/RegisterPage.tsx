@@ -1,18 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useState } from 'react';
+import type { FormEvent } from 'react';
 import { Link } from 'react-router';
 import { api, type ApiError } from '../api';
-import { FormError, readForm, SelectField, TextField } from '../parts/fields';
-import { PartyFields } from '../parts/party-fields';
-
-const COUNTRIES = [
-  { code: 'SA', label: 'Saudi Arabia' },
-  { code: 'AE', label: 'United Arab Emirates' },
-] as const;
+import { CompanyFields } from '../parts/CompanyFields';
+import { FormError, readForm, TextField } from '../parts/fields';
 
 export function RegisterPage() {
   const queries = useQueryClient();
-  const [country, setCountry] = useState('SA');
   const register = useMutation<unknown, ApiError, Record<string, string>>({
     mutationFn: ({ fullName, email, password, ...company }) =>
       api.post('/auth/register', { fullName, email, password, company }),
@@ -57,35 +51,7 @@ export function RegisterPage() {
         </fieldset>
         <fieldset>
           <legend>Your company</legend>
-          <div className="grid">
-            <SelectField
-              name="country"
-              label="Country"
-              options={COUNTRIES}
-              value={country}
-              onChange={(event) => setCountry(event.target.value)}
-            />
-            <TextField
-              name="legalName"
-              label="Legal name"
-              required
-              error={error}
-              errorName="company.legalName"
-            />
-            <TextField
-              name="taxNumber"
-              label="Tax number"
-              inputMode="numeric"
-              required
-              error={error}
-              hint={
-                country === 'SA'
-                  ? '15 digits, starts and ends with 3'
-                  : '15 digits, starts with 1, ends with 03'
-              }
-            />
-            <PartyFields key={country} country={country} error={error} prefix="company." isSeller />
-          </div>
+          <CompanyFields error={error} prefix="company." />
         </fieldset>
         <button className="primary" disabled={register.isPending}>
           Open account

@@ -1,7 +1,10 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { api } from '../api';
+import { api, type ApiError } from '../api';
 import { showDate, showMoney } from '../format';
+import { useBranches } from '../parts/Branches';
+import { FormError } from '../parts/fields';
 import { StatusMark } from '../parts/status';
 import { useCanEdit } from '../session';
 import type { InvoiceRow } from '../types';
@@ -13,8 +16,17 @@ interface Answer {
   items: InvoiceRow[];
 }
 
+interface Sent {
+  id: string;
+  number: string | null;
+  message: string | null;
+}
+
 export function InvoicesPage() {
   const canEdit = useCanEdit();
+  const branches = useBranches().data ?? [];
+  const queries = useQueryClient();
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [search, setSearch] = useSearchParams();
   const query = search.toString();
   const { data } = useQuery({
@@ -23,6 +35,26 @@ export function InvoicesPage() {
     placeholderData: keepPreviousData,
     refetchInterval: 5_000,
   });
+  const drafts = data?.items.filter((row) => row.status === 'draft').map((row) => row.id) ?? [];
+  const send = useMutation<Sent[], ApiError>({
+    // The same drafts always make the same key, so pressing twice sends once.
+    mutationFn: () => {
+      const ids = [...chosen].sort();
+      return api.post('/invoices/issue-many', { ids }, { 'idempotency-key': ids.join('').slice(0, 150) });
+    },
+    onSuccess: () => {
+      setChosen(new Set());
+      return queries.invalidateQueries({ queryKey: ['invoices'] });
+    },
+  });
+  const choose = (ids: string[], isChosen: boolean) =>
+    setChosen((now) => {
+      const next = new Set(now);
+      for (const id of ids)
+        if (isChosen) next.add(id);
+        else next.delete(id);
+      return next;
+    });
   const change = (name: string, value: string) => {
     const next = new URLSearchParams(search);
     if (value) next.set(name, value);
@@ -75,6 +107,20 @@ export function InvoicesPage() {
           <option value="invoice">Invoices</option>
           <option value="credit_note">Credit notes</option>
         </select>
+        {branches.length > 1 && (
+          <select
+            aria-label="Branch"
+            value={search.get('branchId') ?? ''}
+            onChange={(event) => change('branchId', event.target.value)}
+          >
+            <option value="">Every branch</option>
+            {branches.map((branch) => (
+              <option key={branch.id} value={branch.id}>
+                {branch.name}
+              </option>
+            ))}
+          </select>
+        )}
         <label>
           Issued from{' '}
           <input
@@ -92,6 +138,19 @@ export function InvoicesPage() {
           />
         </label>
       </div>
+      <FormError error={send.error} />
+      {send.data && <SentResult sent={send.data} />}
+      {chosen.size > 0 && (
+        <p className="notice plain">
+          <span>
+            {chosen.size} {chosen.size === 1 ? 'draft' : 'drafts'} chosen
+          </span>
+          <button className="primary" onClick={() => send.mutate()} disabled={send.isPending}>
+            {send.isPending ? 'Sending' : 'Send them'}
+          </button>
+          <button onClick={() => setChosen(new Set())}>Clear</button>
+        </p>
+      )}
       {data && data.items.length === 0 ? (
         <p className="empty-list">
           {query ? 'No invoice fits this search. Change or clear a filter.' : 'No invoices yet.'}
@@ -101,6 +160,18 @@ export function InvoicesPage() {
           <table>
             <thead>
               <tr>
+                {canEdit && (
+                  <th className="tick-box">
+                    {drafts.length > 0 && (
+                      <input
+                        type="checkbox"
+                        aria-label="Choose every draft on this page"
+                        checked={drafts.every((id) => chosen.has(id))}
+                        onChange={(event) => choose(drafts, event.target.checked)}
+                      />
+                    )}
+                  </th>
+                )}
                 <th>Number</th>
                 <th>Customer</th>
                 <th>Status</th>
@@ -111,9 +182,22 @@ export function InvoicesPage() {
             <tbody>
               {data?.items.map((row) => (
                 <tr key={row.id}>
+                  {canEdit && (
+                    <td className="tick-box">
+                      {row.status === 'draft' && (
+                        <input
+                          type="checkbox"
+                          aria-label={`Choose the draft for ${row.customerName ?? 'a consumer'}`}
+                          checked={chosen.has(row.id)}
+                          onChange={(event) => choose([row.id], event.target.checked)}
+                        />
+                      )}
+                    </td>
+                  )}
                   <td>
                     <Link to={`/invoices/${row.id}`}>{row.number ?? 'Draft'}</Link>
                     {row.type === 'credit_note' && <div className="second">Credit note</div>}
+                    {branches.length > 1 && <div className="second">{row.branchName}</div>}
                   </td>
                   <td>
                     <bdi>
@@ -148,5 +232,25 @@ export function InvoicesPage() {
         </div>
       )}
     </>
+  );
+}
+
+function SentResult({ sent }: { sent: Sent[] }) {
+  const bad = sent.filter((one) => !one.number);
+  return (
+    <div className={`notice ${bad.length > 0 ? 'bad' : 'good'}`} role="status">
+      <span>
+        {sent.length - bad.length} of {sent.length} are on their way.
+      </span>
+      {bad.length > 0 && (
+        <ul>
+          {bad.map((one) => (
+            <li key={one.id}>
+              <Link to={`/invoices/${one.id}`}>This draft</Link> stayed here. {one.message}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

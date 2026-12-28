@@ -1,11 +1,19 @@
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import { NestFactory } from '@nestjs/core';
-import { customerInput, invoiceInput, type LineFields, productInput, registerInput } from '@gulf/contracts';
+import {
+  customerInput,
+  invoiceInput,
+  type LineFields,
+  newBranchInput,
+  productInput,
+  registerInput,
+} from '@gulf/contracts';
 import { addDays, localDateTime } from '@gulf/core';
 import { AppModule } from './app.module.js';
 import { loadConfig } from './config/config.js';
 import { AuthService } from './modules/auth/auth.service.js';
+import { BranchesService } from './modules/companies/branches.service.js';
 import { CustomersService } from './modules/customers/customers.js';
 import { InvoicesService } from './modules/invoices/invoices.service.js';
 import { IssueService } from './modules/invoices/issue.service.js';
@@ -35,6 +43,16 @@ const DEMOS = [
       postalCode: '23333',
     },
     name: 'saudi',
+    branch: {
+      name: 'Jeddah',
+      code: 'JED',
+      registrationNumber: '4030010000',
+      street: 'Palestine Street',
+      buildingNumber: '7120',
+      district: 'Al Hamra',
+      city: 'Jeddah',
+      postalCode: '23212',
+    },
     customers: [
       {
         type: 'business',
@@ -58,6 +76,18 @@ const DEMOS = [
         postalCode: '12211',
         country: 'SA',
       },
+      // Typed carelessly on purpose, so the fix helper has something to correct.
+      {
+        type: 'business',
+        legalName: 'Tihama Foods',
+        taxNumber: '322222222200003',
+        street: 'Airport Road',
+        buildingNumber: '٨٢١٠',
+        district: 'Al Safa',
+        city: 'Jizan',
+        postalCode: '82-722',
+        country: 'SA',
+      },
     ],
   },
   {
@@ -74,6 +104,14 @@ const DEMOS = [
       regionCode: 'DXB',
     },
     name: 'uae',
+    branch: {
+      name: 'Abu Dhabi',
+      code: 'AUH',
+      registrationNumber: '223456',
+      street: 'Hamdan Street',
+      city: 'Abu Dhabi',
+      regionCode: 'AUH',
+    },
     customers: [
       {
         type: 'business',
@@ -116,6 +154,14 @@ for (const demo of DEMOS) {
     role: 'viewer',
     branchId: null,
   });
+  const branch = await app.get(BranchesService).create(session, newBranchInput.parse(demo.branch));
+  await auth.addUser(session, {
+    fullName: `${demo.branch.name} Accountant`,
+    email: `branch@${demo.name}.example`,
+    password,
+    role: 'accountant',
+    branchId: branch.id,
+  });
   const customers: { id: string }[] = [];
   for (const customer of demo.customers)
     customers.push(await app.get(CustomersService).create(session, customerInput.parse(customer)));
@@ -151,19 +197,21 @@ for (const demo of DEMOS) {
   ];
   const invoices = [
     { ...base, customerId: customers[0]!.id, lines: lines('8') },
-    { ...base, customerId: customers.at(-1)!.id, lines: lines('12.5', '100') },
+    { ...base, customerId: customers.at(1)?.id ?? customers[0]!.id, lines: lines('12.5', '100') },
+    { ...base, customerId: customers[0]!.id, branchId: branch.id, lines: lines('4') },
     ...(session.country === 'SA' ? [{ ...base, buyerType: 'consumer', lines: lines('1') }] : []),
   ];
   for (const invoice of invoices) {
     const { id } = await app.get(InvoicesService).create(session, invoiceInput.parse(invoice));
     await app.get(IssueService).issue(session, id, randomUUID());
   }
-  await app
-    .get(InvoicesService)
-    .create(
-      session,
-      invoiceInput.parse({ customerId: customers[0]!.id, lines: [{ ...consulting, quantity: '3' }] }),
-    );
+  for (const customer of customers.slice(0, 1).concat(customers.slice(2)))
+    await app
+      .get(InvoicesService)
+      .create(
+        session,
+        invoiceInput.parse({ customerId: customer.id, lines: [{ ...consulting, quantity: '3' }] }),
+      );
   console.log(`${demo.company.legalName} is ready.`);
 }
 console.log(`Log in as owner@saudi.example or owner@uae.example. The password is ${password}`);

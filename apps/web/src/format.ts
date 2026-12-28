@@ -19,6 +19,12 @@ export const showDate = (value: string | null): string =>
         year: 'numeric',
       })
     : '';
+export const today = (): string => new Date().toLocaleDateString('sv-SE');
+export function monthsAgo(count: number): string {
+  const date = new Date();
+  date.setMonth(date.getMonth() - count);
+  return date.toLocaleDateString('sv-SE');
+}
 export const showTime = (value: string): string =>
   new Date(value).toLocaleString('en-GB', {
     day: 'numeric',

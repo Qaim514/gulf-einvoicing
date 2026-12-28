@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { api, ApiError } from '../api';
 import { showDate, showTime, timeLeft } from '../format';
 import { CreditNoteDialog } from '../parts/CreditNoteDialog';
+import { FixHelper } from '../parts/FixHelper';
 import { InvoicePaper } from '../parts/InvoicePaper';
 import { statusOf, StatusMark } from '../parts/status';
 import { Timeline } from '../parts/Timeline';
@@ -131,6 +132,8 @@ function InvoiceView({ id }: { id: string }) {
       )}
       {invoice.status === 'rejected' && <ProblemList title="Why it was rejected" problems={authority} />}
       {own.length > 0 && <ProblemList title="Fix this before you send it" problems={own} />}
+
+      {isOpen && problems.length > 0 && <FixHelper invoiceId={id} />}
 
       <div className="two-columns">
         <InvoicePaper

@@ -7,6 +7,9 @@ export type SendResult =
 export interface Session {
   userId: string;
   companyId: string;
+  companyName: string;
+  /** Set for a person who works in one branch only. */
+  branchId: string | null;
   country: 'SA' | 'AE';
   role: 'owner' | 'accountant' | 'viewer';
   email: string;
@@ -32,6 +35,13 @@ export interface Company extends PartyFields {
   country: 'SA' | 'AE';
   legalNameAr: string | null;
   bankAccount: string | null;
+}
+export interface Branch extends Address {
+  id: string;
+  name: string;
+  code: string;
+  isMain: boolean;
+  registrationNumber: string | null;
 }
 export interface Customer extends PartyFields {
   id: string;
@@ -63,6 +73,7 @@ export interface InvoiceRow {
   sendDeadlineAt: string | null;
   createdAt: string;
   customerName: string | null;
+  branchName: string;
   sending: SendResult | null;
 }
 export interface Line {
@@ -85,6 +96,7 @@ export interface Line {
 }
 export interface Invoice {
   id: string;
+  branchId: string;
   type: InvoiceType;
   status: InvoiceStatus;
   number: string | null;
@@ -135,6 +147,7 @@ export interface Details {
   invoice: Invoice;
   lines: Line[];
   company: Company;
+  branch: Branch;
   customer: Customer | null;
   original: Invoice | null;
   documents: {

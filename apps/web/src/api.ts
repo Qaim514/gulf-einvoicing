@@ -57,5 +57,6 @@ export const api = {
 export const fake = {
   get: <T>() => call<T>('GET', '/fake/control'),
   put: <T>(body: unknown) => call<T>('PUT', '/fake/control', body),
+  spoil: <T>(body: unknown) => call<T>('POST', '/fake/control/mistake', body),
   clear: <T>() => call<T>('DELETE', '/fake/control/received'),
 };

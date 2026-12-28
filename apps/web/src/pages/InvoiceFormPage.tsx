@@ -11,7 +11,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, type ApiError } from '../api';
-import { showMoney, showNumber } from '../format';
+import { showMoney, showNumber, today } from '../format';
+import { useBranches } from '../parts/Branches';
 import { FormError, SelectField, TextField } from '../parts/fields';
 import { useSession } from '../session';
 import type { Customer, Details, Product } from '../types';
@@ -31,6 +32,7 @@ interface DraftLine {
   taxReasonCode: string;
 }
 interface Draft {
+  branchId: string;
   customerId: string;
   buyerType: 'business' | 'consumer';
   currency: string;
@@ -63,10 +65,10 @@ const emptyLine = (): DraftLine => ({
   taxCategory: 'S',
   taxReasonCode: '',
 });
-const today = () => new Date().toLocaleDateString('sv-SE');
 
 function toDraft({ invoice, lines }: Details): Draft {
   return {
+    branchId: invoice.branchId,
     customerId: invoice.customerId ?? '',
     buyerType: invoice.buyerType,
     currency: invoice.currency,
@@ -104,6 +106,7 @@ export function InvoiceFormPage() {
   const start: Draft = saved.data
     ? toDraft(saved.data)
     : {
+        branchId: '',
         customerId: '',
         buyerType: 'business',
         currency: LOCAL_CURRENCY[country],
@@ -150,6 +153,7 @@ function InvoiceForm({
     queryFn: () => api.get<Customer[]>('/customers'),
   });
   const products = useQuery({ queryKey: ['products', ''], queryFn: () => api.get<Product[]>('/products') });
+  const branches = useBranches();
   const isCredit = saved?.invoice.type === 'credit_note';
 
   const save = useMutation<{ id: string }, ApiError>({
@@ -229,6 +233,15 @@ function InvoiceForm({
       <fieldset disabled={isCredit}>
         <legend>Customer</legend>
         <div className="grid">
+          {(branches.data?.length ?? 0) > 1 && (
+            <SelectField
+              {...text('branchId')}
+              label="Branch"
+              value={draft.branchId || branches.data!.find((one) => one.isMain)?.id}
+              options={branches.data!.map((one) => ({ code: one.id, label: one.name }))}
+              disabled={!!saved && saved.invoice.status !== 'draft'}
+            />
+          )}
           <SelectField
             name="buyerType"
             label="Sell to"

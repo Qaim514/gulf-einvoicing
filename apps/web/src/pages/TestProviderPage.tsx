@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ApiError, fake } from '../api';
+import { Link } from 'react-router';
+import { api, type ApiError, fake } from '../api';
 import { showTime } from '../format';
 import { FormError } from '../parts/fields';
 import { useSession } from '../session';
+import type { Company } from '../types';
 
 interface Setting {
   mode: string;
@@ -86,6 +88,7 @@ export function TestProviderPage() {
           </select>
         </label>
       )}
+      {channel === 'ae' && <Mistakes />}
       <h2>Files it received</h2>
       {received.length === 0 ? (
         <p className="empty-list">Nothing yet. Send an invoice.</p>
@@ -124,5 +127,43 @@ export function TestProviderPage() {
         </div>
       )}
     </>
+  );
+}
+
+const MISTAKES = [
+  ['lose', 'Lose the last invoice'],
+  ['double', 'Book it twice'],
+  ['change', 'Change its total'],
+] as const;
+
+/** Spoils the provider's own list, so the comparison has something to find. */
+function Mistakes() {
+  const spoil = useMutation<{ number: string }, ApiError, string>({
+    mutationFn: async (kind) => {
+      const { taxNumber } = await api.get<Company>('/company');
+      return fake.spoil({ kind, seller: taxNumber });
+    },
+  });
+  return (
+    <section>
+      <h2>Make a mistake in its records</h2>
+      <p>
+        The invoice itself stays right. Only the provider's list of accepted invoices becomes wrong. Then{' '}
+        <Link to="/checks/compare">compare the two</Link>.
+      </p>
+      <div className="actions">
+        {MISTAKES.map(([kind, label]) => (
+          <button key={kind} onClick={() => spoil.mutate(kind)} disabled={spoil.isPending}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <FormError error={spoil.error} />
+      {spoil.data && (
+        <p className="notice wait" role="status">
+          The provider's record of {spoil.data.number} is wrong now.
+        </p>
+      )}
+    </section>
   );
 }

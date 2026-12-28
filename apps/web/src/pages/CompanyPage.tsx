@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { api, type ApiError } from '../api';
 import { showDate } from '../format';
+import { Branches, useBranches } from '../parts/Branches';
 import { EditDialog } from '../parts/EditDialog';
 import { FormError, readForm, SelectField, TextField } from '../parts/fields';
 import { PartyFields } from '../parts/party-fields';
@@ -14,6 +15,7 @@ export function CompanyPage() {
     <>
       <h1>Company</h1>
       <Profile />
+      <Branches />
       {session.country === 'SA' && <Units />}
       <People />
     </>
@@ -85,6 +87,7 @@ function Profile() {
 
 interface Unit {
   id: string;
+  branchId: string;
   name: string;
   mode: 'test' | 'sandbox';
   lastCounter: string;
@@ -122,6 +125,7 @@ function Units() {
 
 function SandboxDialog({ onClose }: { onClose: () => void }) {
   const queries = useQueryClient();
+  const branches = useBranches();
   const connect = useMutation<Unit, ApiError, Record<string, string>>({
     mutationFn: (values) => api.post('/units/sandbox', values),
     onSuccess: async () => {
@@ -143,6 +147,13 @@ function SandboxDialog({ onClose }: { onClose: () => void }) {
         </p>
         <FormError error={connect.error} />
         <TextField name="name" label="Name of the unit" required maxLength={64} error={connect.error} />
+        {(branches.data?.length ?? 0) > 1 && (
+          <SelectField
+            name="branchId"
+            label="Branch"
+            options={branches.data!.map((one) => ({ code: one.id, label: one.name }))}
+          />
+        )}
         <TextField
           name="otp"
           label="One-time password"
@@ -178,7 +189,9 @@ function UnitRow({ unit }: { unit: Unit }) {
           {unit.certificateExpiresAt && `, valid until ${showDate(unit.certificateExpiresAt.slice(0, 10))}`}
         </div>
       </div>
-      <div>{Number(unit.lastCounter).toLocaleString('en')} files signed</div>
+      <div>
+        {Number(unit.lastCounter).toLocaleString('en')} {unit.lastCounter === '1' ? 'file' : 'files'} signed
+      </div>
       <button onClick={() => check.mutate()} disabled={check.isPending}>
         {check.isPending ? 'Checking' : 'Check the chain'}
       </button>
@@ -208,6 +221,7 @@ interface User {
   email: string;
   fullName: string;
   role: Session['role'];
+  branchId: string | null;
   disabledAt: string | null;
 }
 const ROLES = [
@@ -225,7 +239,7 @@ function People() {
   const change = useMutation<
     unknown,
     ApiError,
-    { id: string } & Partial<{ role: string; disabled: boolean }>
+    { id: string } & Partial<{ role: string; branchId: string; disabled: boolean }>
   >({
     mutationFn: ({ id, ...values }) => api.patch(`/users/${id}`, values),
     onSuccess: refresh,
@@ -238,6 +252,8 @@ function People() {
     },
   });
   const isOwner = session.role === 'owner';
+  const branches = useBranches().data ?? [];
+  const [newRole, setNewRole] = useState('accountant');
   return (
     <section>
       <div className="title-row">
@@ -251,6 +267,7 @@ function People() {
             <tr>
               <th>Name</th>
               <th>Role</th>
+              {branches.length > 1 && <th>Branch</th>}
               {isOwner && <th>Access</th>}
             </tr>
           </thead>
@@ -278,6 +295,26 @@ function People() {
                       <span className="capital">{user.role}</span>
                     )}
                   </td>
+                  {branches.length > 1 && (
+                    <td>
+                      {isOwner && user.role !== 'owner' ? (
+                        <select
+                          aria-label={`Branch of ${user.fullName}`}
+                          value={user.branchId ?? ''}
+                          onChange={(event) => change.mutate({ id: user.id, branchId: event.target.value })}
+                        >
+                          <option value="">Every branch</option>
+                          {branches.map((branch) => (
+                            <option key={branch.id} value={branch.id}>
+                              {branch.name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        (branches.find((branch) => branch.id === user.branchId)?.name ?? 'Every branch')
+                      )}
+                    </td>
+                  )}
                   {isOwner && (
                     <td>
                       {isMe ? (
@@ -316,7 +353,22 @@ function People() {
               hint="At least 10 characters"
               error={add.error}
             />
-            <SelectField name="role" label="Role" options={ROLES} />
+            <SelectField
+              name="role"
+              label="Role"
+              options={ROLES}
+              value={newRole}
+              onChange={(event) => setNewRole(event.target.value)}
+            />
+            {branches.length > 1 && newRole !== 'owner' && (
+              <SelectField
+                name="branchId"
+                label="Branch"
+                empty="Every branch"
+                options={branches.map((branch) => ({ code: branch.id, label: branch.name }))}
+                hint="A person of one branch sees nothing of the others."
+              />
+            )}
             <div className="actions">
               <button type="button" onClick={() => setIsAdding(false)}>
                 Cancel

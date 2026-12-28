@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router';
 import { api, ApiError } from './api';
+import { AddCompanyPage } from './pages/AddCompanyPage';
 import { AuditPage } from './pages/AuditPage';
 import { CompanyPage } from './pages/CompanyPage';
+import { ComparePage } from './pages/ComparePage';
 import { CustomersPage } from './pages/CustomersPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ImportPage } from './pages/ImportPage';
@@ -12,6 +14,7 @@ import { InvoicesPage } from './pages/InvoicesPage';
 import { LoginPage } from './pages/LoginPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { RulesPage } from './pages/RulesPage';
 import { TestProviderPage } from './pages/TestProviderPage';
 import { SessionContext } from './session';
 import type { Session } from './types';
@@ -47,7 +50,11 @@ export function App() {
           <Route path="/customers" element={<CustomersPage />} />
           <Route path="/products" element={<ProductsPage />} />
           <Route path="/company" element={<CompanyPage />} />
-          <Route path="/audit" element={<AuditPage />} />
+          <Route path="/companies/new" element={<AddCompanyPage />} />
+          <Route path="/checks" element={<Navigate to="/checks/compare" replace />} />
+          <Route path="/checks/compare" element={<ComparePage />} />
+          <Route path="/checks/rules" element={<RulesPage />} />
+          <Route path="/checks/history" element={<AuditPage />} />
           <Route path="/test-provider" element={<TestProviderPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
@@ -61,10 +68,13 @@ const LINKS = [
   ['/invoices', 'Invoices'],
   ['/customers', 'Customers'],
   ['/products', 'Products'],
+  ['/checks', 'Checks'],
   ['/company', 'Company'],
-  ['/audit', 'History'],
   ['/test-provider', 'Test provider'],
 ] as const;
+
+/** Pages about the whole company. People who work in one branch do not have them. */
+const FOR_ALL_BRANCHES = new Set<string>(['/checks', '/company']);
 
 function TopBar({ session }: { session: Session }) {
   const queries = useQueryClient();
@@ -77,10 +87,11 @@ function TopBar({ session }: { session: Session }) {
   return (
     <header className="top-bar">
       <span className="brand">
-        Gulf e-invoicing <span className="country">{session.country === 'SA' ? 'Saudi Arabia' : 'UAE'}</span>
+        Gulf e-invoicing
+        <CompanySwitch session={session} />
       </span>
       <nav aria-label="Main">
-        {LINKS.map(([to, label]) => (
+        {LINKS.filter(([to]) => !session.branchId || !FOR_ALL_BRANCHES.has(to)).map(([to, label]) => (
           <NavLink key={to} to={to} end={to === '/'}>
             {label}
           </NavLink>
@@ -91,5 +102,44 @@ function TopBar({ session }: { session: Session }) {
         Log out
       </button>
     </header>
+  );
+}
+
+interface CompanyRow {
+  id: string;
+  legalName: string;
+  country: 'SA' | 'AE';
+}
+/** Everything on the screen belongs to one company, so opening another one starts all pages again. */
+function CompanySwitch({ session }: { session: Session }) {
+  const queries = useQueryClient();
+  const navigate = useNavigate();
+  const { data } = useQuery({
+    queryKey: ['companies'],
+    queryFn: () => api.get<CompanyRow[]>('/companies'),
+  });
+  const open = async (id: string) => {
+    if (id === 'new') return navigate('/companies/new');
+    await api.post(`/companies/${id}/open`);
+    navigate('/');
+    await queries.resetQueries();
+  };
+  const companies = data ?? [
+    { id: session.companyId, legalName: session.companyName, country: session.country },
+  ];
+  return (
+    <select
+      className="company-switch"
+      aria-label="Company"
+      value={session.companyId}
+      onChange={(event) => void open(event.target.value)}
+    >
+      {companies.map((company) => (
+        <option key={company.id} value={company.id}>
+          {company.legalName} ({company.country === 'SA' ? 'Saudi Arabia' : 'UAE'})
+        </option>
+      ))}
+      <option value="new">Add a company</option>
+    </select>
   );
 }
