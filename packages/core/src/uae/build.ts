@@ -64,6 +64,11 @@ function line(data: InvoiceLine, index: number, invoice: InvoiceModel): string {
       'cac:Item',
       leaf('cbc:Description', data.description),
       leaf('cbc:Name', data.name),
+      // Version 1.0.4 of the rules asked for this code. Since 1.0.5 it is optional.
+      node(
+        'cac:AdditionalItemIdentification',
+        leaf('cbc:ID', data.kind === 'service' ? data.classificationCode : null, { schemeID: 'SAC' }),
+      ),
       node(
         'cac:CommodityClassification',
         leaf('cbc:CommodityCode', data.kind === 'goods' ? 'G' : 'S'),

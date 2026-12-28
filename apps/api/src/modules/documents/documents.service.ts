@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { type ChainProblem, FIRST_HASH, verifyChain } from '@gulf/core';
+import { type ChainProblem, FIRST_HASH, readInvoiceXml, verifyChain } from '@gulf/core';
 import { AppError, notFound } from '../../common/errors.js';
 import type { Session } from '../../common/session.js';
 import { Database } from '../../database/database.js';
-import { makePdf, readInvoiceXml } from './invoice-pdf.js';
+import { clearedXmlOf } from '../submissions/zatca.client.js';
+import { makePdf } from './invoice-pdf.js';
 
 const BATCH = 500;
 
@@ -51,14 +52,9 @@ export class DocumentsService {
       .where('channel', '=', 'sa_clearance')
       .where('result', 'in', ['accepted', 'accepted_with_warnings'])
       .executeTakeFirst();
-    let cleared: string | undefined;
-    try {
-      cleared = (JSON.parse(reply?.replyBody ?? '{}') as { clearedInvoice?: string }).clearedInvoice;
-    } catch {
-      cleared = undefined;
-    }
-    if (!cleared) throw new AppError(404, 'This document has no cleared file.');
-    return { name: `${document.number}-cleared.xml`, content: Buffer.from(cleared, 'base64') };
+    const content = clearedXmlOf(reply?.replyBody ?? null);
+    if (!content) throw new AppError(404, 'This document has no cleared file.');
+    return { name: `${document.number}-cleared.xml`, content };
   }
 
   async pdf(session: Session, id: string): Promise<{ name: string; content: Buffer }> {

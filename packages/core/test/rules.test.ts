@@ -52,6 +52,7 @@ const broken: Record<string, InvoiceModel> = {
   'ibr-192-ae': withSeller(uaeInvoice(), { bankAccount: null }),
   'ibr-125-ae': uaeInvoice({}, [line({ taxRate: '5', description: '' })]),
   'ibr-184-ae': uaeInvoice({}, [line({ taxRate: '5', kind: 'goods' })]),
+  'ibr-185-ae': uaeInvoice({ issueDate: '2026-11-01' }),
   'ibr-151-ae': uaeInvoice({}, [line({ taxCategory: 'E', taxRate: '0', taxReasonCode: 'DL8.46.1' })]),
   'ibr-158-ae': uaeInvoice({ type: 'credit_note', originalNumber: 'INV-1', creditReason: 'x' }),
 };
@@ -79,6 +80,11 @@ test('every rule has a source, a version and a check date', () => {
     expect(rule.sourceVersion).not.toBe('');
     expect(rule.checkedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   }
+});
+
+test('the rules of version 1.0.4 stay next to those of 1.0.5, and the issue date picks', () => {
+  expect(codes(uaeInvoice({ issueDate: '2026-12-02' }))).toEqual(['ibr-185-ae']);
+  expect(codes(uaeInvoice({ issueDate: '2026-12-03' }))).toEqual([]);
 });
 
 test('a rule only applies inside its dates', () => {

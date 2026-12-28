@@ -25,7 +25,7 @@ export interface CheckResult {
 
 @Injectable()
 export class ChecksService {
-  private readonly validator: OfficialValidator;
+  readonly validator: OfficialValidator;
 
   constructor(
     private readonly config: Config,

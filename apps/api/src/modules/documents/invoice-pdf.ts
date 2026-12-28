@@ -1,102 +1,6 @@
-import { DOMParser, type Element } from '@xmldom/xmldom';
+import type { ReadInvoice } from '@gulf/core';
 import QRCode from 'qrcode';
 import { Page } from './pdf-text.js';
-
-export interface PdfLine {
-  name: string;
-  quantity: string;
-  unitCode: string;
-  unitPrice: string;
-  taxRate: string | null;
-  net: string;
-}
-export interface PdfData {
-  number: string;
-  uuid: string;
-  issueDate: string;
-  issueTime: string | null;
-  dueDate: string | null;
-  currency: string;
-  seller: { name: string; taxNumber: string | null; address: string };
-  buyer: { name: string; taxNumber: string | null; address: string } | null;
-  lines: PdfLine[];
-  taxable: string;
-  tax: string;
-  total: string;
-  payable: string;
-  qr: string | null;
-}
-
-const children = (parent: Element, tag: string): Element[] =>
-  Array.from(parent.childNodes).filter(
-    (node): node is Element => node.nodeType === 1 && (node as Element).tagName === tag,
-  );
-/** Follows a path of direct children, so a name deeper in the file is never picked by mistake. */
-const find = (parent: Element | undefined, path: string): Element | undefined =>
-  path.split('/').reduce<Element | undefined>((at, tag) => at && children(at, tag)[0], parent);
-const read = (parent: Element | undefined, path: string): string | null =>
-  find(parent, path)?.textContent?.trim() || null;
-
-/** Reads what the PDF shows from the official file itself, so the two can never differ. */
-export function readInvoiceXml(xml: string): PdfData {
-  const root = new DOMParser().parseFromString(xml, 'text/xml').documentElement as unknown as Element;
-  const isCredit = root.tagName === 'CreditNote';
-  const party = (path: string) => {
-    const at = find(root, `${path}/cac:Party`);
-    const name = read(at, 'cac:PartyLegalEntity/cbc:RegistrationName');
-    if (!name) return null;
-    const address = find(at, 'cac:PostalAddress');
-    const parts = [
-      'cbc:BuildingNumber',
-      'cbc:StreetName',
-      'cbc:CitySubdivisionName',
-      'cbc:CityName',
-      'cbc:PostalZone',
-      'cbc:CountrySubentity',
-      'cac:Country/cbc:IdentificationCode',
-    ];
-    return {
-      name,
-      taxNumber: read(at, 'cac:PartyTaxScheme/cbc:CompanyID'),
-      address: parts
-        .map((part) => read(address, part))
-        .filter(Boolean)
-        .join(', '),
-    };
-  };
-  const currency = read(root, 'cbc:DocumentCurrencyCode')!;
-  const taxTotal = children(root, 'cac:TaxTotal').find(
-    (one) => find(one, 'cbc:TaxAmount')?.getAttribute('currencyID') === currency,
-  );
-  const totals = find(root, 'cac:LegalMonetaryTotal');
-  const qr = children(root, 'cac:AdditionalDocumentReference').find((one) => read(one, 'cbc:ID') === 'QR');
-  return {
-    number: read(root, 'cbc:ID')!,
-    uuid: read(root, 'cbc:UUID')!,
-    issueDate: read(root, 'cbc:IssueDate')!,
-    issueTime: read(root, 'cbc:IssueTime'),
-    dueDate: read(root, 'cbc:DueDate') ?? read(root, 'cac:PaymentMeans/cbc:PaymentDueDate'),
-    currency,
-    seller: party('cac:AccountingSupplierParty')!,
-    buyer: party('cac:AccountingCustomerParty'),
-    lines: children(root, isCredit ? 'cac:CreditNoteLine' : 'cac:InvoiceLine').map((line) => {
-      const quantity = children(line, 'cbc:InvoicedQuantity')[0] ?? children(line, 'cbc:CreditedQuantity')[0];
-      return {
-        name: read(line, 'cac:Item/cbc:Name') ?? '',
-        quantity: quantity?.textContent ?? '',
-        unitCode: quantity?.getAttribute('unitCode') ?? '',
-        unitPrice: read(line, 'cac:Price/cbc:PriceAmount') ?? '',
-        taxRate: read(line, 'cac:Item/cac:ClassifiedTaxCategory/cbc:Percent'),
-        net: read(line, 'cbc:LineExtensionAmount') ?? '',
-      };
-    }),
-    taxable: read(totals, 'cbc:TaxExclusiveAmount')!,
-    tax: read(taxTotal, 'cbc:TaxAmount') ?? '0.00',
-    total: read(totals, 'cbc:TaxInclusiveAmount')!,
-    payable: read(totals, 'cbc:PayableAmount')!,
-    qr: read(qr, 'cac:Attachment/cbc:EmbeddedDocumentBinaryObject'),
-  };
-}
 
 export interface PdfOptions {
   country: 'SA' | 'AE';
@@ -109,7 +13,7 @@ export interface PdfOptions {
 
 const GREY = '#5c666f';
 
-export async function makePdf(data: PdfData, options: PdfOptions): Promise<Buffer> {
+export async function makePdf(data: ReadInvoice, options: PdfOptions): Promise<Buffer> {
   const page = new Page();
   const [title, titleAr] = options.isCreditNote
     ? ['Tax credit note', 'إشعار دائن ضريبي']
@@ -149,7 +53,7 @@ export async function makePdf(data: PdfData, options: PdfOptions): Promise<Buffe
   const partyTop = page.y;
   const drawParty = (
     label: string,
-    party: NonNullable<PdfData['buyer']>,
+    party: NonNullable<ReadInvoice['buyer']>,
     x: number,
     extra?: string | null,
   ): number => {

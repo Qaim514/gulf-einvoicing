@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { readInvoiceXml } from '@gulf/core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { readInvoiceXml } from '../src/modules/documents/invoice-pdf.js';
 import {
   Client,
   newCompany,
@@ -88,7 +88,22 @@ describe('advanced 4: many companies', () => {
       unitPrice: '1',
       taxCategory: 'S',
     });
+    const broken = await mine.draft({ lines: [] });
+    const compared = await mine.client.post('/reconciliations', { from: '2026-01-01', to: '2026-01-31' });
     const me = (await mine.client.get('/auth/me')).body;
+    const { id: replays } = await app.db
+      .insertInto('replays')
+      .values({
+        companyId: me.companyId,
+        fromDate: '2026-01-01',
+        toDate: '2026-01-31',
+        ruleDate: '2026-01-31',
+        ruleVersion: 'Secret',
+        total: 0,
+        createdBy: me.userId,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
     const ids: Record<string, string> = {
       invoices: invoiceId,
       documents: documentId,
@@ -98,6 +113,9 @@ describe('advanced 4: many companies', () => {
       units: (await mine.client.get('/units')).body[0].id,
       companies: me.companyId,
       users: me.userId,
+      fixes: (await mine.client.post(`/invoices/${broken}/fixes`)).body.suggestions[0].id,
+      reconciliations: compared.body.id,
+      replays,
     };
     // The list comes from the running app, so a new route cannot be forgotten here.
     const router = app.app.getHttpAdapter().getInstance().router as {

@@ -16,6 +16,8 @@ const ACTIONS: Record<string, { title: string; kind: TimelineEvent['kind'] }> = 
   'credit_note.created': { title: 'Credit note started', kind: 'person' },
   'invoice.changed': { title: 'Invoice changed', kind: 'person' },
   'invoice.issued': { title: 'Issued and queued', kind: 'person' },
+  'fix.approved': { title: 'Suggestion approved', kind: 'person' },
+  'fix.dismissed': { title: 'Suggestion dismissed', kind: 'person' },
   'document.retried': { title: 'Asked to send again now', kind: 'person' },
   'invoice.accepted': { title: 'Accepted', kind: 'good' },
   'invoice.rejected': { title: 'Rejected', kind: 'bad' },

@@ -18,7 +18,8 @@
     "rules:fetch": "node tools/fetch-rules.mjs",
     "setup:env": "node tools/make-env.mjs",
     "samples": "node tools/make-samples.mjs",
-    "docs:rules": "node tools/make-rules-doc.mjs"
+    "docs:rules": "node tools/make-rules-doc.mjs",
+    "volume": "node tools/volume-run.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",

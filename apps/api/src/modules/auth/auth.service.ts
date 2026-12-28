@@ -247,7 +247,8 @@ export class AuthService {
         .updateTable('memberships')
         .set({
           role,
-          branchId: role === 'owner' ? null : change.branchId === undefined ? before.branchId : change.branchId,
+          branchId:
+            role === 'owner' ? null : change.branchId === undefined ? before.branchId : change.branchId,
           disabledAt: change.disabled === undefined ? before.disabledAt : change.disabled ? new Date() : null,
         })
         .where('companyId', '=', session.companyId)

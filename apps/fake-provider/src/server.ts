@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { inspectSaudiXml, isSigned, localDateTime, signMessage } from '@gulf/core';
+import { inspectSaudiXml, isSigned, localDateTime, readInvoiceXml, signMessage } from '@gulf/core';
 import { officialRulesFor, OfficialValidator } from '@gulf/validators';
 import { z } from 'zod';
 
@@ -32,6 +32,20 @@ interface Received {
   problems: Problem[];
 }
 
+/** One line of the list of accepted UAE invoices. The app compares this list with its own. */
+interface StatementLine {
+  seller: string;
+  number: string;
+  uuid: string;
+  date: string;
+  currency: string;
+  tax: string;
+  total: string;
+}
+/** Mistakes that a real provider could make, so the comparison has something to find. */
+const mistake = z.object({ kind: z.enum(['lose', 'double', 'change']), seller: z.string().optional() });
+const PAGE = 1_000;
+
 const documentBody = z.object({ uuid: z.uuid(), xml: z.base64(), callbackUrl: z.url() });
 const zatcaBody = z.object({ uuid: z.uuid(), invoice: z.base64(), invoiceHash: z.string() });
 
@@ -48,6 +62,8 @@ export class FakeProvider {
     zatca: { mode: 'accept', delayMs: 5_000 },
   };
   readonly received = new Map<string, Received>();
+  statement: StatementLine[] = [];
+  private readonly inStatement = new Set<string>();
   private readonly validator?: OfficialValidator;
   private readonly hanging = new Set<ServerResponse>();
   /** Certificate requests by their number, for the last step of getting a certificate. */
@@ -87,8 +103,17 @@ export class FakeProvider {
     }
     if (route === 'DELETE /control/received') {
       this.received.clear();
+      this.statement = [];
+      this.inStatement.clear();
       return this.json(response, 200, this.state());
     }
+    if (route === 'POST /control/mistake') {
+      const line = this.makeMistake(mistake.parse(JSON.parse(body)));
+      return line
+        ? this.json(response, 200, { number: line.number })
+        : this.json(response, 409, { message: 'The provider has no accepted invoice yet. Send one first.' });
+    }
+    if (route === 'GET /ae/statement') return this.giveStatement(request, response);
     if (route === 'POST /ae/invoices') return this.takeUae(request, response, body);
     if (route === 'POST /zatca/invoices/clearance/single') return this.takeSaudi(response, body, true);
     if (route === 'POST /zatca/invoices/reporting/single') return this.takeSaudi(response, body, false);
@@ -161,9 +186,10 @@ export class FakeProvider {
     if (mode === 'silent') return void this.hanging.add(response);
     this.json(response, 202, { received: true });
     if (mode === 'delay') await sleep(delayMs);
-    await this.decide(entry, mode, () =>
-      this.officialProblems('AE', Buffer.from(body.xml, 'base64').toString()),
-    );
+    const xml = Buffer.from(body.xml, 'base64').toString();
+    const isNew = entry.result === 'waiting';
+    await this.decide(entry, mode, () => this.officialProblems('AE', xml));
+    if (isNew && entry.result === 'accepted') this.addToStatement(xml);
     const answer = { uuid: entry.uuid, result: entry.result, errors: entry.problems };
     const didArrive = await this.callBack(body.callbackUrl, answer);
     // The second answer even says the opposite. The app must ignore it.
@@ -172,6 +198,48 @@ export class FakeProvider {
         ...answer,
         result: entry.result === 'accepted' ? 'rejected' : 'accepted',
       });
+  }
+
+  private addToStatement(xml: string): void {
+    const { number, uuid, seller, issueDate, currency, tax, total } = readInvoiceXml(xml);
+    // Two copies of a file can be decided at the same time.
+    if (this.inStatement.has(uuid)) return;
+    this.inStatement.add(uuid);
+    this.statement.push({
+      seller: seller.taxNumber ?? '',
+      number,
+      uuid,
+      date: issueDate,
+      currency,
+      tax,
+      total,
+    });
+  }
+
+  /** Spoils the newest line of the list. The invoices themselves stay as they are. */
+  private makeMistake({ kind, seller }: z.output<typeof mistake>): StatementLine | undefined {
+    const index = this.statement.findLastIndex((line) => !seller || line.seller === seller);
+    const line = this.statement[index];
+    if (!line) return undefined;
+    if (kind === 'lose') this.statement.splice(index, 1);
+    if (kind === 'double') this.statement.push({ ...line });
+    if (kind === 'change') this.statement[index] = { ...line, total: (Number(line.total) + 1).toFixed(2) };
+    return line;
+  }
+
+  private giveStatement(request: IncomingMessage, response: ServerResponse): void {
+    if (!isSigned(this.options.secret, request.url!, request.headers['x-signature'] as string | undefined))
+      return this.json(response, 401, { message: 'The signature is wrong.' });
+    const query = new URL(request.url!, 'http://localhost').searchParams;
+    const [from, to, after] = [query.get('from') ?? '', query.get('to') ?? '', Number(query.get('after'))];
+    const lines = this.statement.filter(
+      (line) => line.seller === query.get('seller') && line.date >= from && line.date <= to,
+    );
+    const next = after + PAGE;
+    this.json(response, 200, {
+      entries: lines.slice(after, next).map(({ seller: _, ...line }) => line),
+      next: next < lines.length ? next : null,
+    });
   }
 
   /** If the answer does not arrive, the app sends the file again and gets the same answer then. */

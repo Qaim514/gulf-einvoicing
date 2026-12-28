@@ -102,7 +102,9 @@ export class InvoiceReader {
 
   /** The shape that the rules and the XML builders use. The issue time stays the same after a rejection. */
   toModel(
-    { invoice, lines, company, branch, customer, original }: FullInvoice, now = new Date()): InvoiceModel {
+    { invoice, lines, company, branch, customer, original }: FullInvoice,
+    now = new Date(),
+  ): InvoiceModel {
     const country = company.country as InvoiceModel['country'];
     const issued = localDateTime(country, invoice.issuedAt ?? now);
     const isFixed = invoice.status === 'issued' || invoice.status === 'accepted';

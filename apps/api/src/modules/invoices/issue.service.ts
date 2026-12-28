@@ -1,5 +1,14 @@
 import { Injectable } from '@nestjs/common';
-import { canMove, dec, hasErrors, type InvoiceModel, localDateTime, sendDeadline, sum } from '@gulf/core';
+import {
+  canMove,
+  dec,
+  type Finding,
+  hasErrors,
+  type InvoiceModel,
+  localDateTime,
+  sendDeadline,
+  sum,
+} from '@gulf/core';
 import type { Selectable } from 'kysely';
 import { AppError, conflict, notFound } from '../../common/errors.js';
 import { RequestKeys } from '../../common/request-keys.js';
@@ -20,6 +29,13 @@ export interface IssueAnswer {
   documentId: string;
   uuid: string;
   counter: number | null;
+}
+
+export interface ManyAnswer {
+  id: string;
+  number: string | null;
+  /** Why this invoice was not issued. */
+  message: string | null;
 }
 
 /** One place decides how each document travels. */
@@ -62,6 +78,26 @@ export class IssueService {
     const job = this.run(session, id, key).finally(() => this.running.delete(name));
     this.running.set(name, job);
     return job;
+  }
+
+  /** Issues many drafts. One bad invoice does not stop the others, and a repeated request changes nothing. */
+  async issueMany(session: Session, ids: string[], key: string | undefined): Promise<ManyAnswer[]> {
+    const waiting = [...new Set(ids)];
+    const answers = new Map<string, ManyAnswer>();
+    const work = async (): Promise<void> => {
+      for (let id = waiting.shift(); id; id = waiting.shift())
+        try {
+          const { number } = await this.issue(session, id, key && `${key} ${id}`);
+          answers.set(id, { id, number, message: null });
+        } catch (error) {
+          if (!(error instanceof AppError)) throw error;
+          const { message, findings } = error.getResponse() as { message: string; findings?: Finding[] };
+          const mistakes = findings?.filter((one) => one.level === 'error').map((one) => one.message);
+          answers.set(id, { id, number: null, message: mistakes?.join(' ') ?? message });
+        }
+    };
+    await Promise.all(Array.from({ length: 8 }, work));
+    return [...new Set(ids)].map((id) => answers.get(id)!);
   }
 
   private async run(session: Session, id: string, key: string): Promise<IssueAnswer> {
@@ -113,8 +149,7 @@ export class IssueService {
 
     const number = invoice.number ?? (await this.takeNumber(trx, invoice.branchId, invoice.type));
     const model: InvoiceModel = { ...draft, number };
-    const unit =
-      model.country === 'SA' ? await this.units.pick(trx, invoice.branchId, { lock: true }) : null;
+    const unit = model.country === 'SA' ? await this.units.pick(trx, invoice.branchId, { lock: true }) : null;
     const built = await this.builder.build(model, unit);
     // The supply date of a credit note is the old one, so its own time starts on the issue date.
     const supplyDate = model.type === 'credit_note' ? model.issueDate : (model.supplyDate ?? model.issueDate);

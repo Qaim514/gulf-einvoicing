@@ -18,6 +18,9 @@ import { CustomersController, CustomersService } from './modules/customers/custo
 import { DocumentBuilder } from './modules/documents/document-builder.js';
 import { DocumentsController } from './modules/documents/documents.controller.js';
 import { DocumentsService } from './modules/documents/documents.service.js';
+import { AiHelper } from './modules/fixes/ai-helper.js';
+import { FixesController } from './modules/fixes/fixes.controller.js';
+import { FixesService } from './modules/fixes/fixes.service.js';
 import { ImportsController } from './modules/imports/imports.controller.js';
 import { ImportsService } from './modules/imports/imports.service.js';
 import { ChecksService } from './modules/invoices/checks.service.js';
@@ -27,8 +30,13 @@ import { InvoicesController } from './modules/invoices/invoices.controller.js';
 import { InvoicesService } from './modules/invoices/invoices.service.js';
 import { IssueService } from './modules/invoices/issue.service.js';
 import { ProductsController, ProductsService } from './modules/products/products.js';
+import { ProviderStatementClient } from './modules/reconciliations/provider-statement.client.js';
+import { ReconciliationsController } from './modules/reconciliations/reconciliations.controller.js';
+import { ReconciliationsService } from './modules/reconciliations/reconciliations.service.js';
 import { ReportsController } from './modules/reports/reports.controller.js';
 import { ReportsService } from './modules/reports/reports.service.js';
+import { ReplaysService } from './modules/rules/replays.service.js';
+import { RulesController } from './modules/rules/rules.controller.js';
 import { CallbackController } from './modules/submissions/callback.controller.js';
 import { Connections } from './modules/submissions/connections.js';
 import { SendQueue } from './modules/submissions/send-queue.js';
@@ -39,6 +47,7 @@ import { SecretStore } from './modules/units/secret-store.js';
 import { UnitsService } from './modules/units/units.service.js';
 
 const services: Provider[] = [
+  AiHelper,
   AlertsService,
   AuditService,
   AuthService,
@@ -51,12 +60,16 @@ const services: Provider[] = [
   DetailsService,
   DocumentBuilder,
   DocumentsService,
+  FixesService,
   ImportsService,
   InvoiceReader,
   InvoicesService,
   IssueService,
   OnboardingService,
   ProductsService,
+  ProviderStatementClient,
+  ReconciliationsService,
+  ReplaysService,
   ReportsService,
   RequestKeys,
   SecretStore,
@@ -80,11 +93,14 @@ export class AppModule implements OnApplicationShutdown {
         CompaniesController,
         CustomersController,
         DocumentsController,
+        FixesController,
         HealthController,
         ImportsController,
         InvoicesController,
         ProductsController,
+        ReconciliationsController,
         ReportsController,
+        RulesController,
       ],
       providers: [
         { provide: Config, useValue: config },

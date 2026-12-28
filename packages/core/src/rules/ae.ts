@@ -242,6 +242,27 @@ export const uaeRules: Rule[] = [
   },
   {
     ...meta,
+    code: 'ibr-185-ae',
+    title: 'Services have a service accounting code',
+    source: 'https://docs.peppol.eu/poac/ae/v1.0.4/pint-ae/trn-invoice/rule/PINT-jurisdiction-aligned-rules/',
+    sourceVersion: 'pint-ae-1.0.4',
+    validFrom: '2026-05-28',
+    // Version 1.0.5 dropped this rule.
+    validTo: '2026-12-02',
+    check: ({ lines }) =>
+      lines.flatMap((line, index) =>
+        line.kind !== 'service' || line.classificationCode
+          ? []
+          : [
+              {
+                field: `lines.${index}.classificationCode`,
+                message: `Line ${index + 1}: add the service accounting code (SAC).`,
+              },
+            ],
+      ),
+  },
+  {
+    ...meta,
     code: 'ibr-151-ae',
     title: 'A tax invoice has at least one taxable line',
     check: ({ lines }) => {

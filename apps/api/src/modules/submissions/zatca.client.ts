@@ -26,6 +26,16 @@ function readFindings(body: any): AuthorityFinding[] {
   return [...read(results?.errorMessages, 'error'), ...read(results?.warningMessages, 'warning')];
 }
 
+/** The file that ZATCA stamped and sent back, when the reply has one. */
+export function clearedXmlOf(reply: string | null): Buffer | null {
+  try {
+    const { clearedInvoice } = JSON.parse(reply ?? '{}') as { clearedInvoice?: string };
+    return clearedInvoice ? Buffer.from(clearedInvoice, 'base64') : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Talks to ZATCA's API. The fake one uses the same paths, so this code runs unchanged against both. */
 export class ZatcaClient {
   constructor(

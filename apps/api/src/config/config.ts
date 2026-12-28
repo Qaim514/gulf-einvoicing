@@ -28,6 +28,11 @@ const schema = z.object({
   /** After a crash, another worker takes over a job when this time has passed. */
   WORKER_LOCK_MS: z.coerce.number().default(10_000),
   WORKER_CONCURRENCY: z.coerce.number().default(20),
+  /** Lets Claude explain codes that the library does not know. It sees no names and no amounts. */
+  AI_HELPER: flag.default(false),
+  AI_MODEL: z.string().default('claude-opus-5-6'),
+  /** Only for tests. */
+  AI_URL: z.url().optional(),
   DEADLINE_ALERT_HOURS: z.coerce.number().default(4),
   API_URL: z.url().default('http://localhost:3000'),
   SMTP_URL: z.string().default('smtp://localhost:1025'),

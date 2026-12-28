@@ -214,6 +214,22 @@ export const invoiceQuery = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 
+const days = { from: date, to: date };
+const MOST_DAYS = 366;
+const inOrder = ({ from, to }: { from: string; to: string }, context: z.RefinementCtx): void => {
+  const refuse = (message: string) => context.addIssue({ code: 'custom', path: ['to'], message });
+  if (to < from) refuse('The last day is before the first day');
+  else if (Date.parse(to) - Date.parse(from) >= MOST_DAYS * 86_400_000)
+    refuse(`Choose at most ${MOST_DAYS} days`);
+};
+/** Compares the invoices that were issued in these days with the other side. */
+export const reconciliationInput = z.object(days).superRefine(inOrder);
+/** Checks old invoices with the rules that apply on another day. */
+export const replayInput = z.object({ ...days, ruleDate: date }).superRefine(inOrder);
+export const issueManyInput = z.object({
+  ids: z.array(z.uuid()).min(1, 'Choose at least one invoice').max(200, 'Choose at most 200 invoices'),
+});
+
 export const PAYMENT_MEANS = [
   { code: '10', label: 'Cash' },
   { code: '30', label: 'Bank transfer' },

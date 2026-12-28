@@ -1,7 +1,6 @@
-import { inspectSaudiXml } from '@gulf/core';
+import { inspectSaudiXml, readInvoiceXml } from '@gulf/core';
 import { sql } from 'kysely';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
-import { readInvoiceXml } from '../src/modules/documents/invoice-pdf.js';
 import { waitAfter } from '../src/modules/submissions/tracker.service.js';
 import { line, newCompany, startApp, type TestApp, type TestCompany, until, untilStatus } from './helpers.js';
 
