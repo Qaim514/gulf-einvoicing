@@ -144,6 +144,7 @@ describe('advanced 4: many companies', () => {
       .values({ ...owner, receivedId: received, kind: 'tax', code: 'tax-rate', message: 'Secret' })
       .returning('id')
       .executeTakeFirstOrThrow();
+    const shop = await mine.client.post('/shop-devices', { name: 'Secret counter' });
     const ids: Record<string, string> = {
       invoices: invoiceId,
       documents: documentId,
@@ -163,6 +164,7 @@ describe('advanced 4: many companies', () => {
       'api-keys': key.body.id,
       webhooks: hook.body.id,
       'webhook-messages': message.id,
+      'shop-devices': shop.body.id,
     };
     // The list comes from the running app, so a new route cannot be forgotten here.
     const router = app.app.getHttpAdapter().getInstance().router as {

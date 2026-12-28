@@ -1,3 +1,5 @@
+import { fromBase64, toBase64, utf8 } from '../bytes.js';
+
 export interface QrData {
   sellerName: string;
   taxNumber: string;
@@ -6,15 +8,23 @@ export interface QrData {
   tax: string;
   hash: string;
   signature: string;
-  publicKey: Buffer;
+  publicKey: Uint8Array;
   /** Only consumer invoices carry the certificate signature. */
-  certificateSignature?: Buffer;
+  certificateSignature?: Uint8Array;
+}
+
+const MAX = 255;
+/** One length byte holds at most 255, so a long name is cut between characters. */
+function cut(text: string): string {
+  const letters = Array.from(text);
+  while (utf8(letters.join('')).length > MAX) letters.pop();
+  return letters.join('');
 }
 
 /** Each value is written as tag number, length and bytes, and the whole is base64. */
 export function encodeQr(data: QrData): string {
   const values = [
-    data.sellerName,
+    cut(data.sellerName),
     data.taxNumber,
     data.timestamp,
     data.total,
@@ -26,18 +36,16 @@ export function encodeQr(data: QrData): string {
   ];
   const parts = values.flatMap((value, index) => {
     if (value === undefined) return [];
-    let bytes = Buffer.from(value as string);
-    // One length byte holds at most 255, so a long name is cut between characters.
-    if (index === 0) while (bytes.length > 255) bytes = Buffer.from(bytes.toString('utf8').slice(0, -1));
-    if (bytes.length > 255) throw new Error(`QR value ${index + 1} is too long`);
-    return [Buffer.from([index + 1, bytes.length]), bytes];
+    const bytes = typeof value === 'string' ? utf8(value) : value;
+    if (bytes.length > MAX) throw new Error(`QR value ${index + 1} is too long`);
+    return [index + 1, bytes.length, ...bytes];
   });
-  return Buffer.concat(parts).toString('base64');
+  return toBase64(Uint8Array.from(parts));
 }
 
-export function decodeQr(code: string): Map<number, Buffer> {
-  const bytes = Buffer.from(code, 'base64');
-  const values = new Map<number, Buffer>();
+export function decodeQr(code: string): Map<number, Uint8Array> {
+  const bytes = fromBase64(code);
+  const values = new Map<number, Uint8Array>();
   for (let at = 0; at < bytes.length;) {
     const length = bytes[at + 1]!;
     values.set(bytes[at]!, bytes.subarray(at + 2, at + 2 + length));

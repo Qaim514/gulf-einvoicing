@@ -410,6 +410,25 @@ export interface RuleResults {
   source: string;
 }
 
+export interface ShopDevices {
+  branchId: string;
+  certificate: string | null;
+  codeExpiresAt: Timestamp;
+  codeSha256: Buffer;
+  companyId: string;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  id: Generated<string>;
+  lastSeenAt: Timestamp | null;
+  name: string;
+  numberPrefix: string;
+  problem: string | null;
+  publicKey: string | null;
+  stoppedAt: Timestamp | null;
+  tokenSha256: Buffer | null;
+  unitId: string | null;
+}
+
 export interface Signals {
   code: string;
   companyId: string;
@@ -461,6 +480,7 @@ export interface Units {
   companyId: string;
   createdAt: Generated<Timestamp>;
   id: Generated<string>;
+  kind: Generated<string>;
   lastCounter: Generated<Int8>;
   lastHash: Generated<string>;
   mode: Generated<string>;
@@ -527,6 +547,7 @@ export interface DB {
   replays: Replays;
   requestKeys: RequestKeys;
   ruleResults: RuleResults;
+  shopDevices: ShopDevices;
   signals: Signals;
   submissions: Submissions;
   suppliers: Suppliers;

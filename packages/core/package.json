@@ -20,6 +20,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@noble/hashes": "^2.5.1",
     "@xmldom/xmldom": "^0.9.12",
     "decimal.js": "^10.6.0",
     "xml-crypto": "^6.4.0"

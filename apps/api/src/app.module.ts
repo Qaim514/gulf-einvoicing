@@ -50,6 +50,9 @@ import { ReportsController } from './modules/reports/reports.controller.js';
 import { ReportsService } from './modules/reports/reports.service.js';
 import { ReplaysService } from './modules/rules/replays.service.js';
 import { RulesController } from './modules/rules/rules.controller.js';
+import { ShopController } from './modules/shop/shop.controller.js';
+import { ShopDevicesService } from './modules/shop/shop-devices.service.js';
+import { ShopSalesService } from './modules/shop/shop-sales.service.js';
 import { CallbackController } from './modules/submissions/callback.controller.js';
 import { Connections } from './modules/submissions/connections.js';
 import { SendQueue } from './modules/submissions/send-queue.js';
@@ -92,6 +95,8 @@ const services: Provider[] = [
   SecretStore,
   SenderService,
   SendQueue,
+  ShopDevicesService,
+  ShopSalesService,
   SuppliersService,
   TrackerService,
   UnitsService,
@@ -123,6 +128,7 @@ export class AppModule implements OnApplicationShutdown {
         ReconciliationsController,
         ReportsController,
         RulesController,
+        ShopController,
         SignalsController,
         SuppliersController,
       ],

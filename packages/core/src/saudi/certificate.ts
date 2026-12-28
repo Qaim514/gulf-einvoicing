@@ -6,8 +6,8 @@ export interface CertificateInfo {
   digest: string;
   issuer: string;
   serialNumber: string;
-  publicKey: Buffer;
-  signature: Buffer;
+  publicKey: Uint8Array;
+  signature: Uint8Array;
   expiresAt: Date;
 }
 

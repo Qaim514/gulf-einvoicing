@@ -54,6 +54,32 @@ export function createTestCertificate(
   });
 }
 
+/** A test certificate for a key that was made somewhere else. Only its public half comes here. */
+export function createCertificateFor(publicKeyPem: string, name: string): Promise<string> {
+  return inPrivateFolder(async (folder) => {
+    const key = join(folder, 'issuer.pem');
+    const publicKey = join(folder, 'public.pem');
+    await newKey(key);
+    await writeFile(publicKey, publicKeyPem);
+    const subject = `/C=SA/O=${clean(name).replaceAll('/', ' ') || 'Test'}/CN=TEST ONLY`;
+    const { stdout } = await run('openssl', [
+      'x509',
+      '-new',
+      '-utf8',
+      '-sha256',
+      '-days',
+      '1825',
+      '-subj',
+      subject,
+      '-force_pubkey',
+      publicKey,
+      '-key',
+      key,
+    ]);
+    return stdout;
+  });
+}
+
 export interface CsrData {
   legalName: string;
   taxNumber: string;

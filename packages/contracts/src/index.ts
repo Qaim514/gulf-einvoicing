@@ -1,3 +1,4 @@
+import type { Party } from '@gulf/core/browser';
 import { z } from 'zod';
 
 /** An empty text box means "no value". */
@@ -293,6 +294,57 @@ export const webhookInput = z.object({
   events: z.array(z.enum(webhookEvents)).min(1, 'Choose at least one event'),
 });
 export type WebhookInput = z.input<typeof webhookInput>;
+
+export const shopDeviceInput = z.object({ name: text(60), branchId: optionalId });
+/** What a shop computer sends to connect: the code, its public key, and proof that it has the private one. */
+export const pairInput = z.object({
+  code: z
+    .string()
+    .transform((value) => value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+    .pipe(z.string().length(10, 'The code has 10 letters and digits')),
+  /** The uncompressed point of 65 bytes, in base64. */
+  publicKey: z.base64().length(88),
+  proof: z.base64().max(120),
+});
+export const shopSalesInput = z.object({ files: z.array(z.string().max(200_000)).max(20) });
+/** What a shop computer needs to sell without a server. */
+export interface ShopState {
+  company: string;
+  name: string;
+  numberPrefix: string;
+  seller: Party;
+  products: ShopProduct[];
+  /** The counter that the server expects next. */
+  nextCounter: number;
+  isStopped: boolean;
+  /** Why the server did not take the newest invoice in. */
+  problem: string | null;
+  /** The server's clock, to compare with the one of the shop computer. */
+  now: string;
+}
+export interface ShopProduct {
+  id: string;
+  kind: 'goods' | 'service';
+  name: string;
+  unitCode: string;
+  unitPrice: string;
+  taxCategory: 'S' | 'Z' | 'E' | 'O';
+  taxReasonCode: string | null;
+}
+/** The certificate without the private key. The bytes are in base64. */
+export interface ShopCertificate {
+  body: string;
+  digest: string;
+  issuer: string;
+  serialNumber: string;
+  publicKey: string;
+  signature: string;
+}
+export interface Paired {
+  token: string;
+  certificate: ShopCertificate;
+  state: ShopState;
+}
 
 export const PAYMENT_MEANS = [
   { code: '10', label: 'Cash' },

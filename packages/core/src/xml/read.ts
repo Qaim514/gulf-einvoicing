@@ -13,6 +13,9 @@ export interface ReadLine {
   unitPrice: string;
   taxRate: string | null;
   taxCategory: string | null;
+  /** Why a line has no tax. A Saudi file says it once for each kind of tax. */
+  taxReasonCode: string | null;
+  discount: string;
   net: string;
 }
 /** What an official file says, for showing it and for comparing it with something else. */
@@ -26,6 +29,7 @@ export interface ReadInvoice {
   currency: string;
   /** The number of the customer's purchase order. */
   orderReference: string | null;
+  paymentMeansCode: string | null;
   bankAccount: string | null;
   seller: ReadParty;
   buyer: ReadParty | null;
@@ -104,6 +108,12 @@ export function readInvoiceXml(xml: string): ReadInvoice {
   const seller = party('cac:AccountingSupplierParty');
   if (!seller) throw new UnreadableInvoice('This invoice has no seller.');
   const lines = [...children(root, 'cac:InvoiceLine'), ...children(root, 'cac:CreditNoteLine')];
+  const reasons = new Map(
+    (taxTotal ? children(taxTotal, 'cac:TaxSubtotal') : []).map((group) => [
+      read(group, 'cac:TaxCategory/cbc:ID'),
+      read(group, 'cac:TaxCategory/cbc:TaxExemptionReasonCode'),
+    ]),
+  );
   return {
     isCreditNote: isCredit,
     number: need(read(root, 'cbc:ID'), 'number'),
@@ -113,10 +123,12 @@ export function readInvoiceXml(xml: string): ReadInvoice {
     dueDate: read(root, 'cbc:DueDate') ?? read(root, 'cac:PaymentMeans/cbc:PaymentDueDate'),
     currency,
     orderReference: read(root, 'cac:OrderReference/cbc:ID'),
+    paymentMeansCode: read(root, 'cac:PaymentMeans/cbc:PaymentMeansCode'),
     bankAccount: read(root, 'cac:PaymentMeans/cac:PayeeFinancialAccount/cbc:ID'),
     seller,
     buyer: party('cac:AccountingCustomerParty'),
     lines: lines.map((line) => {
+      const category = read(line, 'cac:Item/cac:ClassifiedTaxCategory/cbc:ID');
       const quantity = children(line, 'cbc:InvoicedQuantity')[0] ?? children(line, 'cbc:CreditedQuantity')[0];
       return {
         name: read(line, 'cac:Item/cbc:Name') ?? '',
@@ -124,7 +136,12 @@ export function readInvoiceXml(xml: string): ReadInvoice {
         unitCode: quantity?.getAttribute('unitCode') ?? '',
         unitPrice: read(line, 'cac:Price/cbc:PriceAmount') ?? '',
         taxRate: read(line, 'cac:Item/cac:ClassifiedTaxCategory/cbc:Percent'),
-        taxCategory: read(line, 'cac:Item/cac:ClassifiedTaxCategory/cbc:ID'),
+        taxCategory: category,
+        taxReasonCode:
+          read(line, 'cac:Item/cac:ClassifiedTaxCategory/cbc:TaxExemptionReasonCode') ??
+          reasons.get(category) ??
+          null,
+        discount: read(line, 'cac:AllowanceCharge/cbc:Amount') ?? '0',
         net: read(line, 'cbc:LineExtensionAmount') ?? '',
       };
     }),

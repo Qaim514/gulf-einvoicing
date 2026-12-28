@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { hash256, toBase64, toHex, utf8 } from '../bytes.js';
 import type { CertificateInfo } from './certificate.js';
 
 /*
@@ -11,7 +11,7 @@ interface StampData {
   hash: string;
   signature: string;
   signingTime: string;
-  certificate: CertificateInfo;
+  certificate: Omit<CertificateInfo, 'expiresAt'>;
 }
 
 const escape = (value: string): string =>
@@ -61,8 +61,7 @@ const propertiesInFile = (data: StampData, issuer: string): string =>
 // prettier-ignore
 export function stampExtension(data: StampData): string {
   const issuer = escape(data.certificate.issuer);
-  const digest = createHash('sha256').update(propertiesToHash(data, issuer)).digest('hex');
-  const propertiesDigest = Buffer.from(digest).toString('base64');
+  const propertiesDigest = toBase64(utf8(toHex(hash256(propertiesToHash(data, issuer)))));
   const properties = propertiesInFile(data, issuer);
   return `<ext:UBLExtensions>
     <ext:UBLExtension>

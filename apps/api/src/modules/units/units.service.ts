@@ -27,7 +27,7 @@ export class UnitsService {
   }
 
   /**
-   * The newest unit of a branch signs, so a new certificate is used from the next invoice on.
+   * The newest server unit of a branch signs, so a new certificate is used from the next invoice on.
    * With lock, the next document of this unit waits, so the chain cannot split.
    */
   async pick(db: Db, branchId: string, options: { lock?: boolean } = {}) {
@@ -35,6 +35,8 @@ export class UnitsService {
       .selectFrom('units')
       .selectAll()
       .where('branchId', '=', branchId)
+      // A shop computer has its own key, which the server does not know.
+      .where('kind', '=', 'server')
       .orderBy('createdAt', 'desc')
       .limit(1);
     if (options.lock) query = query.forUpdate();

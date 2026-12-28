@@ -16,6 +16,7 @@ const DATABASE_MESSAGES: Record<string, string> = {
   units_company_id_name_key: 'You already have a unit with this name.',
   suppliers_tax_number_key: 'You already have a supplier with this tax number.',
   purchase_orders_company_id_number_key: 'You already have a purchase order with this number.',
+  shop_devices_company_id_name_key: 'You already have a shop computer with this name.',
   branches_company_id_name_key: 'You already have a branch with this name.',
   branches_company_id_code_key: 'You already have a branch with this code.',
 };

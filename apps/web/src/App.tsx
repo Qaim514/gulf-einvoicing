@@ -20,6 +20,7 @@ import { PurchaseOrdersPage } from './pages/PurchaseOrdersPage';
 import { ReceivedInvoicePage } from './pages/ReceivedInvoicePage';
 import { ReceivedPage } from './pages/ReceivedPage';
 import { RulesPage } from './pages/RulesPage';
+import { ShopDevicesPage } from './pages/ShopDevicesPage';
 import { SuppliersPage } from './pages/SuppliersPage';
 import { TestProviderPage } from './pages/TestProviderPage';
 import { WebhooksPage } from './pages/WebhooksPage';
@@ -77,6 +78,7 @@ export function App() {
           <Route path="/checks/history" element={<AuditPage />} />
           <Route path="/connect" element={<Navigate to="/connect/keys" replace />} />
           <Route path="/connect/keys" element={<KeysPage />} />
+          <Route path="/connect/shops" element={<ShopDevicesPage />} />
           <Route path="/connect/webhooks" element={<WebhooksPage />} />
           <Route path="/test-provider" element={<TestProviderPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

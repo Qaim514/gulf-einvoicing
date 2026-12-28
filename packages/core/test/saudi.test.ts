@@ -13,6 +13,7 @@ import {
 import { saudiInvoice, testKey } from './fixtures.js';
 
 const key = testKey();
+const text = (bytes?: Uint8Array) => new TextDecoder().decode(bytes);
 
 /** Makes a real chain of signed documents, as the app does. */
 function chain(length: number): StoredDocument[] {
@@ -52,9 +53,9 @@ describe('signing', () => {
   });
   test('the QR code holds the seller, total and hash', () => {
     const qr = decodeQr(signed.qr);
-    expect(qr.get(1)?.toString()).toBe('Najd Software & Services');
-    expect(qr.get(4)?.toString()).toBe('230.00');
-    expect(qr.get(6)?.toString()).toBe(signed.hash);
+    expect(text(qr.get(1))).toBe('Najd Software & Services');
+    expect(text(qr.get(4))).toBe('230.00');
+    expect(text(qr.get(6))).toBe(signed.hash);
     expect(qr.has(9)).toBe(false);
   });
   test('a consumer QR code also holds the certificate signature', () => {
