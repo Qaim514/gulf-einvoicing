@@ -12,6 +12,7 @@ x-server: &server
     API_URL: http://api:3000
     WEB_URL: ${PUBLIC_URL:-http://localhost:8080}
     SMTP_URL: smtp://mail:1025
+    ALLOW_LOCAL_LINKS: 'false' # webhooks and links must not reach the inside of the server
   volumes: ['secrets:/secrets']
   depends_on:
     migrate: { condition: service_completed_successfully }

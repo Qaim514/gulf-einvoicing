@@ -25,6 +25,16 @@ Open http://localhost:5173 and log in as `owner@saudi.example` or `owner@uae.exa
 
 To run everything in containers instead: `pnpm setup:env`, then `docker compose -f deploy/compose.yaml up --build`, then open http://localhost:8080.
 
+## What it can do
+
+- **Make and send invoices.** Drafts, checks in plain language, credit notes, PDF with the XML inside, QR code, CSV import, late warnings by email. Every change is in the history.
+- **Repair.** When an invoice is rejected, the app explains why and suggests a fix. A person approves each fix, and no fix can change an amount.
+- **Compare.** The app compares its invoices with the provider's list and finds lost, doubled and changed ones. It also checks old invoices against a newer version of the rules.
+- **Buy.** Supplier invoices come in, are compared with the purchase order, and wait for a second person when something looks like fraud: a new bank account, a copy, a strange tax number.
+- **Sell offline.** A Saudi shop computer signs consumer invoices without internet and reports them in order later. See [shop mode](docs/shop-mode.md).
+- **Connect.** API keys, signed webhooks, a test company and a [small TypeScript library](docs/developers.md). Invoices also come in from [Odoo and Shopify](docs/links.md).
+- **Grow.** Several companies and branches in one login, each with its own data, numbers and chain. See [100,000 invoices a day](docs/high-volume.md).
+
 ## Try to break it
 
 1. Open **Test provider** and choose **Go silent**.
@@ -39,16 +49,17 @@ web (React)  ->  api (NestJS)  ->  PostgreSQL     invoices, files, chain, work t
                  worker         ->  ZATCA sandbox or the fake provider
 ```
 
-| Folder                | What is inside                                                                                           |
-| --------------------- | -------------------------------------------------------------------------------------------------------- |
-| `packages/core`       | Tax maths, rules, Saudi and UAE files, signing, QR code and the chain check. No database and no network. |
-| `packages/validators` | Runs the official rule files in Node.js, without Java.                                                   |
-| `packages/contracts`  | The shape of each request, shared by the web app and the API.                                            |
-| `apps/api`            | The API and the worker.                                                                                  |
-| `apps/web`            | The web app.                                                                                             |
-| `apps/fake-provider`  | Plays the UAE provider and ZATCA: accept, reject, delay, silent, answer twice, out of order.             |
-| `database/migrations` | The tables, and the locks that guard finished records.                                                   |
-| `docs`                | [The three hardest decisions](docs/decisions.md) and [every rule with its source](docs/rules.md).        |
+| Folder                | What is inside                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `packages/core`       | Tax maths, rules, Saudi and UAE files, signing, QR code and the chain check. No database and no network.            |
+| `packages/validators` | Runs the official rule files in Node.js, without Java.                                                              |
+| `packages/contracts`  | The shape of each request, shared by the web app and the API.                                                       |
+| `packages/client`     | The library for other programs, with two examples.                                                                  |
+| `apps/api`            | The API and the worker.                                                                                             |
+| `apps/web`            | The web app, and the shop page that works offline.                                                                  |
+| `apps/fake-provider`  | Plays the UAE provider and ZATCA: accept, reject, delay, silent, answer twice, out of order. Also Odoo and Shopify. |
+| `database/migrations` | The tables, and the locks that guard finished records.                                                              |
+| `docs`                | [The three hardest decisions](docs/decisions.md) and [every rule with its source](docs/rules.md).                   |
 
 ## Failure tests
 
@@ -65,11 +76,24 @@ web (React)  ->  api (NestJS)  ->  PostgreSQL     invoices, files, chain, work t
 | An invoice is rejected                                              | The new try has a new ID, counter and hash, and the chain goes on from the rejected file |
 | Someone edits an old XML file in the database                       | The chain check names the file                                                           |
 | A 24-hour limit is close                                            | One email goes out before it passes                                                      |
+| Two people approve invoices for the same order at once              | Both are counted, and the order is not used twice                                        |
+| A shop computer sends its offline sales twice                       | Each sale has one invoice, and the chain is unbroken                                     |
+| Two people start the same Odoo import at once                       | Each invoice comes in once                                                               |
 
 ## What it is not
 
 - It is not an approved provider and must not handle real invoices.
-- The UAE provider is a fake one that is part of this project.
+- The UAE provider is a fake one that is part of this project. The links to Odoo and Shopify were tested against pretend systems made from their official guides.
 - Passing the official rule files or the sandbox does not mean official approval.
 - Test certificates and keys stay out of Git. They are saved in `secrets/`. A real product would use a key vault.
 - An email can go out twice if the worker stops in the moment between sending it and saving that it was sent.
+
+## Optional: help with unknown error codes
+
+The fix library explains the known error codes. For a code that it does not know, the app can ask the Claude API for an explanation. This is off by default, names and amounts are not sent, and a person approves each fix. To turn it on, set `AI_HELPER=true` in `.env` and sign in:
+
+```sh
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+```
+
+It uses the model Claude Opus 5.6, and Anthropic keeps that data for 30 days.

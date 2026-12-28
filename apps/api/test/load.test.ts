@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -35,7 +36,9 @@ test('the same request 1,000 times makes one invoice', async () => {
   );
   expect(new Set(made.map((answer) => answer.body.id)).size).toBe(1);
   const issued = await all(1000, () => company.client.issue(made[0].body.id, issueKey));
-  expect(new Set(issued.map((answer) => JSON.stringify([answer.status, answer.body]))).size).toBe(1);
+  // A saved answer can have its fields in another order, and that order means nothing in JSON.
+  const others = issued.filter((answer) => !isDeepStrictEqual(answer.body, issued[0].body));
+  expect(others.map((answer) => [answer.status, answer.body])).toEqual([]);
   expect(issued[0].status).toBe(200);
   expect((await company.client.get('/invoices')).body.total).toBe(1);
   await chainIsWhole(company, 1);

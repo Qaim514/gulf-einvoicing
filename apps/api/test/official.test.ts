@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { localDateTime } from '@gulf/core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { FakeProvider } from '../../fake-provider/src/server.js';
 import { line, newCompany, SECRET, startApp, type TestApp, until, untilStatus } from './helpers.js';
@@ -55,7 +56,7 @@ describe.skipIf(!existsSync(folder))('with the official rule files', () => {
     };
     const without = await send({});
     const withCode = await send({ classificationCode: '998311' });
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDateTime('AE', new Date()).date;
     const replay = async (ruleDate: string) => {
       const { body } = await company.client.post('/replays', { from: today, to: today, ruleDate });
       await until('the replay is done', async () => {

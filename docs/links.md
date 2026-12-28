@@ -63,4 +63,5 @@ Start the app as the README says, then connect one of these. Set the first day t
 | Odoo    | `http://localhost:4000/odoo`    | Database `demo-sa` or `demo-ae`, API key `demo-odoo-key`              |
 | Shopify | `http://localhost:4000/shopify` | Client ID `demo-sa` or `demo-ae`, client secret `demo-shopify-secret` |
 
-Such addresses work only while `ALLOW_LOCAL_LINKS=true` is in your `.env` file.
+Such addresses work only while `ALLOW_LOCAL_LINKS=true` is in your `.env` file. The containers in `deploy/` turn
+it off. On a public server with HTTPS, use `https://<your address>/fake/odoo` instead.

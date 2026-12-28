@@ -14,8 +14,8 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm rules:fetch && pnpm build
 
-FROM node:24-slim AS server
-RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+# The full image, because the app needs the openssl command and the slim one does not have it.
+FROM node:24 AS server
 WORKDIR /app
 COPY --from=build /app .
 RUN mkdir /secrets && chown node /secrets

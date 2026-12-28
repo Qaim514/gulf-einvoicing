@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { localDateTime } from '@gulf/core';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import {
@@ -21,7 +22,7 @@ afterAll(() => app.stop());
 
 const DAYS = { from: '2026-01-01', to: '2026-12-31' };
 const period = () => {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDateTime('AE', new Date()).date;
   return DAYS.from <= today && today <= DAYS.to
     ? DAYS
     : { from: `${today.slice(0, 4)}-01-01`, to: `${today.slice(0, 4)}-12-31` };

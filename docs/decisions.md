@@ -23,4 +23,5 @@ The price is that invoices of one unit are made one after the other. Rows are al
 - **A stopped worker blocked its chain for half a minute.** The queue library waited 30 seconds before it gave the job to another worker. The database already decides who may send a file, so the lock can be short. It is 10 seconds now.
 - **The unit code PCE looked fine for a long time.** Most examples use it, and the Saudi rules accept it. The official UAE rule file refused it. Now the app offers only codes from the official list.
 - **The UAE rules changed while the project was being built.** PINT AE 1.0.5 became mandatory on 3 December 2026. The rule files are now picked by issue date, so old invoices are still checked with the old version.
+- **Two approvals at the same moment stopped each other.** Each one locked its own invoice first and then waited for the other's. A test with two approvals at once found it. Now approvals of one company wait in one line.
 - **Empty boxes in the web form broke half-finished drafts.** The API tests sent no value, but a real browser sends empty text. Clicking through the app found it, and now a test sends the same thing as the browser.
