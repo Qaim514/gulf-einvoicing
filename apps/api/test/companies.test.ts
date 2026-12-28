@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readInvoiceXml } from '@gulf/core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { ODOO_KEY } from '../../fake-provider/src/odoo.js';
 import {
   Client,
   newCompany,
@@ -145,6 +146,14 @@ describe('advanced 4: many companies', () => {
       .returning('id')
       .executeTakeFirstOrThrow();
     const shop = await mine.client.post('/shop-devices', { name: 'Secret counter' });
+    const link = await mine.client.post('/links', {
+      system: 'odoo',
+      address: `${app.config.FAKE_PROVIDER_URL}/odoo`,
+      databaseName: 'demo-sa',
+      apiKey: ODOO_KEY,
+      paymentMeansCode: '30',
+      importFrom: '2026-01-01',
+    });
     const ids: Record<string, string> = {
       invoices: invoiceId,
       documents: documentId,
@@ -165,6 +174,7 @@ describe('advanced 4: many companies', () => {
       webhooks: hook.body.id,
       'webhook-messages': message.id,
       'shop-devices': shop.body.id,
+      links: link.body.id,
     };
     // The list comes from the running app, so a new route cannot be forgotten here.
     const router = app.app.getHttpAdapter().getInstance().router as {

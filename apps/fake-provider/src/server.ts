@@ -9,6 +9,8 @@ import { promisify } from 'node:util';
 import { inspectSaudiXml, isSigned, localDateTime, readInvoiceXml, signMessage } from '@gulf/core';
 import { officialRulesFor, OfficialValidator } from '@gulf/validators';
 import { z } from 'zod';
+import { FakeOdoo } from './odoo.js';
+import { FakeShopify } from './shopify.js';
 import { FakeSupplier, supplierRequest } from './supplier.js';
 
 const run = promisify(execFile);
@@ -58,7 +60,7 @@ export interface FakeProviderOptions {
   appUrl?: string;
 }
 
-/** Plays the UAE provider and ZATCA. It keeps everything in memory and sends nothing anywhere else. */
+/** Plays the UAE provider, ZATCA, Odoo and Shopify. It keeps everything in memory and sends nothing anywhere else. */
 export class FakeProvider {
   readonly settings: Record<Channel, Setting> = {
     ae: { mode: 'accept', delayMs: 5_000 },
@@ -67,6 +69,8 @@ export class FakeProvider {
   readonly received = new Map<string, Received>();
   statement: StatementLine[] = [];
   private readonly inStatement = new Set<string>();
+  readonly odoo = new FakeOdoo();
+  readonly shopify = new FakeShopify();
   private readonly supplier = new FakeSupplier();
   private readonly validator?: OfficialValidator;
   private readonly hanging = new Set<ServerResponse>();
@@ -118,6 +122,23 @@ export class FakeProvider {
         : this.json(response, 409, { message: 'The provider has no accepted invoice yet. Send one first.' });
     }
     if (route === 'POST /control/supplier-invoice') return this.sendSupplierInvoice(response, body);
+    const system = /^POST \/(odoo|shopify)(\/.+)$/.exec(route);
+    if (system) {
+      const { headers } = request;
+      const answer =
+        system[1] === 'odoo'
+          ? this.odoo.answer(
+              system[2]!,
+              { authorization: headers.authorization, database: headers['x-odoo-database'] as string },
+              body,
+            )
+          : await this.shopify.answer(
+              system[2]!,
+              { token: headers['x-shopify-access-token'] as string, type: headers['content-type'] },
+              body,
+            );
+      return this.json(response, answer.status, answer.body as object);
+    }
     if (route === 'GET /ae/statement') return this.giveStatement(request, response);
     if (route === 'POST /ae/invoices') return this.takeUae(request, response, body);
     if (route === 'POST /zatca/invoices/clearance/single') return this.takeSaudi(response, body, true);

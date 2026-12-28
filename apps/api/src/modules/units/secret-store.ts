@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Injectable } from '@nestjs/common';
 import { Config } from '../../config/config.js';
@@ -31,6 +31,11 @@ export class SecretStore {
     });
     this.cache.set(name, secret);
     return name;
+  }
+
+  async remove(name: string): Promise<void> {
+    this.cache.delete(name);
+    await rm(join(this.config.SECRETS_DIR, `${name}.json`), { force: true });
   }
 
   async read<T extends object = UnitSecret>(name: string): Promise<T> {

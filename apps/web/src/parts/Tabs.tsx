@@ -28,6 +28,7 @@ export const ConnectNav = () => (
     pages={[
       ['/connect/keys', 'API keys'],
       ['/connect/webhooks', 'Webhooks'],
+      ['/connect/links', 'Other systems'],
       ['/connect/shops', 'Shop computers'],
     ]}
   />

@@ -32,6 +32,8 @@ import { InvoiceReader } from './modules/invoices/invoice-reader.js';
 import { InvoicesController } from './modules/invoices/invoices.controller.js';
 import { InvoicesService } from './modules/invoices/invoices.service.js';
 import { IssueService } from './modules/invoices/issue.service.js';
+import { LinksController } from './modules/links/links.controller.js';
+import { LinksService } from './modules/links/links.service.js';
 import { ProductsController, ProductsService } from './modules/products/products.js';
 import { MatchingService } from './modules/purchasing/matching.service.js';
 import { PurchaseOrdersService } from './modules/purchasing/purchase-orders.service.js';
@@ -82,6 +84,7 @@ const services: Provider[] = [
   InvoiceReader,
   InvoicesService,
   IssueService,
+  LinksService,
   MatchingService,
   OnboardingService,
   ProductsService,
@@ -122,6 +125,7 @@ export class AppModule implements OnApplicationShutdown {
         HealthController,
         ImportsController,
         InvoicesController,
+        LinksController,
         ProductsController,
         PurchaseOrdersController,
         ReceivedController,

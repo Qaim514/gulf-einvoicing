@@ -16,7 +16,7 @@ import type { z } from 'zod';
 import { RecordsService } from '../../common/records.service.js';
 import { BranchPeople, CurrentSession, type Session } from '../../common/session.js';
 import { Zod } from '../../common/zod.js';
-import { Database } from '../../database/database.js';
+import { Database, type Trx } from '../../database/database.js';
 import { AuditService } from '../audit/audit.service.js';
 
 type Values = z.output<typeof customerInput>;
@@ -50,8 +50,8 @@ export class CustomersService extends RecordsService<'customers', Values> {
     super(db, audit);
   }
 
-  override create(session: Session, values: Values) {
-    return super.create(session, complete(values));
+  override insert(trx: Trx, session: Session, values: Values) {
+    return super.insert(trx, session, complete(values));
   }
   override update(session: Session, id: string, values: Values | { archivedAt: Date }, action?: string) {
     return super.update(session, id, 'archivedAt' in values ? values : complete(values), action);

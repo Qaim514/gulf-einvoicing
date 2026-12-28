@@ -1,6 +1,6 @@
 import { sql } from 'kysely';
 import type { AuditService } from '../modules/audit/audit.service.js';
-import type { Database } from '../database/database.js';
+import type { Database, Trx } from '../database/database.js';
 import { notFound } from './errors.js';
 import type { Session } from './session.js';
 
@@ -53,15 +53,18 @@ export abstract class RecordsService<T extends Table, Values extends object> {
   }
 
   create(session: Session, values: Values): Promise<any> {
-    return this.db.transaction().execute(async (trx) => {
-      const after = await (trx as any)
-        .insertInto(this.table)
-        .values({ ...values, companyId: session.companyId })
-        .returningAll()
-        .executeTakeFirstOrThrow();
-      await this.record(trx, session, 'created', after.id, null, after);
-      return after;
-    });
+    return this.db.transaction().execute((trx) => this.insert(trx, session, values));
+  }
+
+  /** Creates a row inside a transaction that is already open. */
+  async insert(trx: Trx, session: Session, values: Values): Promise<any> {
+    const after = await (trx as any)
+      .insertInto(this.table)
+      .values({ ...values, companyId: session.companyId })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+    await this.record(trx, session, 'created', after.id, null, after);
+    return after;
   }
 
   update(

@@ -237,6 +237,38 @@ export interface Invoices {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface LinkItems {
+  changedAt: Timestamp;
+  companyId: string;
+  externalId: string;
+  id: Generated<string>;
+  invoiceId: string | null;
+  linkId: string;
+  message: string | null;
+  number: string;
+  state: string;
+  updatedAt: Generated<Timestamp>;
+}
+
+export interface Links {
+  address: string;
+  branchId: string;
+  companyId: string;
+  createdAt: Generated<Timestamp>;
+  createdBy: string;
+  cursor: Timestamp | null;
+  databaseName: Generated<string>;
+  id: Generated<string>;
+  importFrom: string;
+  lastProblem: string | null;
+  lastRunAt: Timestamp | null;
+  paymentMeansCode: string;
+  removedAt: Timestamp | null;
+  runningSince: Timestamp | null;
+  secretRef: string;
+  system: string;
+}
+
 export interface Memberships {
   branchId: string | null;
   companyId: string;
@@ -534,6 +566,8 @@ export interface DB {
   fixSuggestions: FixSuggestions;
   invoiceLines: InvoiceLines;
   invoices: Invoices;
+  linkItems: LinkItems;
+  links: Links;
   memberships: Memberships;
   numberSeries: NumberSeries;
   products: Products;

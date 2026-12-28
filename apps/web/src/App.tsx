@@ -12,6 +12,7 @@ import { InvoiceFormPage } from './pages/InvoiceFormPage';
 import { InvoicePage } from './pages/InvoicePage';
 import { InvoicesPage } from './pages/InvoicesPage';
 import { KeysPage } from './pages/KeysPage';
+import { LinksPage } from './pages/LinksPage';
 import { LoginPage } from './pages/LoginPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { RegisterPage } from './pages/RegisterPage';
@@ -78,6 +79,7 @@ export function App() {
           <Route path="/checks/history" element={<AuditPage />} />
           <Route path="/connect" element={<Navigate to="/connect/keys" replace />} />
           <Route path="/connect/keys" element={<KeysPage />} />
+          <Route path="/connect/links" element={<LinksPage />} />
           <Route path="/connect/shops" element={<ShopDevicesPage />} />
           <Route path="/connect/webhooks" element={<WebhooksPage />} />
           <Route path="/test-provider" element={<TestProviderPage />} />

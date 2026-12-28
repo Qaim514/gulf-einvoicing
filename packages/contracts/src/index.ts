@@ -295,6 +295,18 @@ export const webhookInput = z.object({
 });
 export type WebhookInput = z.input<typeof webhookInput>;
 
+const linkFields = {
+  branchId: optionalId,
+  address: text(300),
+  paymentMeansCode: z.enum(['10', '30', '48']),
+  importFrom: date,
+};
+export const linkInput = z.discriminatedUnion('system', [
+  z.object({ system: z.literal('odoo'), ...linkFields, databaseName: optionalText(100), apiKey: text(300) }),
+  z.object({ system: z.literal('shopify'), ...linkFields, clientId: text(300), clientSecret: text(300) }),
+]);
+export type LinkInput = z.input<typeof linkInput>;
+
 export const shopDeviceInput = z.object({ name: text(60), branchId: optionalId });
 /** What a shop computer sends to connect: the code, its public key, and proof that it has the private one. */
 export const pairInput = z.object({

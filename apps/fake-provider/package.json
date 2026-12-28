@@ -11,6 +11,7 @@
   "dependencies": {
     "@gulf/core": "workspace:*",
     "@gulf/validators": "workspace:*",
+    "graphql": "^17.1.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
