@@ -26,6 +26,9 @@ const clean = (value: string): string =>
 const newKey = (path: string) =>
   run('openssl', ['ecparam', '-name', 'secp256k1', '-genkey', '-noout', '-out', path]);
 
+const testSettings = (name: string): string =>
+  `[req]\nprompt = no\nutf8 = yes\nstring_mask = utf8only\ndistinguished_name = name\n[name]\nC = SA\nO = ${clean(name) || 'Test'}\nCN = TEST ONLY\n`;
+
 /** Node.js cannot make certificates on ZATCA's curve, so OpenSSL does it. */
 export function createTestCertificate(
   name: string,
@@ -34,10 +37,7 @@ export function createTestCertificate(
     const key = join(folder, 'key.pem');
     const settings = join(folder, 'openssl.cnf');
     await newKey(key);
-    await writeFile(
-      settings,
-      `[req]\nprompt = no\nutf8 = yes\nstring_mask = utf8only\ndistinguished_name = name\n[name]\nC = SA\nO = ${clean(name) || 'Test'}\nCN = TEST ONLY\n`,
-    );
+    await writeFile(settings, testSettings(name));
     const { stdout } = await run('openssl', [
       'req',
       '-new',
@@ -57,24 +57,24 @@ export function createTestCertificate(
 /** A test certificate for a key that was made somewhere else. Only its public half comes here. */
 export function createCertificateFor(publicKeyPem: string, name: string): Promise<string> {
   return inPrivateFolder(async (folder) => {
-    const key = join(folder, 'issuer.pem');
-    const publicKey = join(folder, 'public.pem');
-    await newKey(key);
-    await writeFile(publicKey, publicKeyPem);
-    const subject = `/C=SA/O=${clean(name).replaceAll('/', ' ') || 'Test'}/CN=TEST ONLY`;
+    const at = (file: string): string => join(folder, file);
+    await newKey(at('issuer.pem'));
+    await writeFile(at('public.pem'), publicKeyPem);
+    await writeFile(at('openssl.cnf'), testSettings(name));
+    const issuer = ['-key', at('issuer.pem'), '-config', at('openssl.cnf')];
+    await run('openssl', ['req', '-new', ...issuer, '-out', at('request.pem')]);
     const { stdout } = await run('openssl', [
       'x509',
-      '-new',
-      '-utf8',
+      '-req',
       '-sha256',
       '-days',
       '1825',
-      '-subj',
-      subject,
+      '-in',
+      at('request.pem'),
+      '-signkey',
+      at('issuer.pem'),
       '-force_pubkey',
-      publicKey,
-      '-key',
-      key,
+      at('public.pem'),
     ]);
     return stdout;
   });
