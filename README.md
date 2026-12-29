@@ -1,5 +1,7 @@
 # Gulf e-invoicing
 
+[![Check](https://github.com/Qaim514/gulf-einvoicing/actions/workflows/check.yaml/badge.svg)](https://github.com/Qaim514/gulf-einvoicing/actions/workflows/check.yaml)
+
 An app that turns a normal invoice into the official electronic format for Saudi Arabia (ZATCA) and the UAE (PINT AE), checks it, sends it and keeps proof of what happened.
 
 **This is a portfolio project. It must not send real invoices, and nothing here is tax advice.** See [what it is not](#what-it-is-not).
@@ -67,7 +69,7 @@ web (React)  ->  api (NestJS)  ->  PostgreSQL     invoices, files, chain, work t
 
 ## Failure tests
 
-`pnpm test` runs these against a real PostgreSQL and a real Redis. The worker test stops a real process with SIGKILL.
+`pnpm test` runs these against a real PostgreSQL and a real Redis. The worker test stops a real process with SIGKILL. One test also needs `xmllint`, which is in the package `libxml2-utils` on Ubuntu.
 
 | What breaks                                                         | What happens                                                                             |
 | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |

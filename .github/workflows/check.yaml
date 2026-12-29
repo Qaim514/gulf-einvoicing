@@ -22,11 +22,12 @@ jobs:
         ports: ['1025:1025', '8025:8025']
     steps:
       - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with: { node-version: 24, cache: pnpm }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libxml2-utils # xmllint, for one test
       - run: pnpm install --frozen-lockfile
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: tools/rules
           key: rules-${{ hashFiles('tools/fetch-rules.mjs') }}
