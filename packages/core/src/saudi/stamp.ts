@@ -2,7 +2,8 @@ import { hash256, toBase64, toHex, utf8 } from '../bytes.js';
 import type { CertificateInfo } from './certificate.js';
 
 /*
- * These templates come from zatca-xml-js (MIT licence, https://github.com/wes4m/zatca-xml-js).
+ * These templates come from zatca-xml-js (https://github.com/wes4m/zatca-xml-js).
+ * Its MIT licence is in THIRD-PARTY-NOTICES.md.
  * ZATCA hashes the signed properties with exactly these spaces and line breaks,
  * so do not reformat them.
  */
