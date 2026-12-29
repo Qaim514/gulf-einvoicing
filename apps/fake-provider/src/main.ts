@@ -9,5 +9,5 @@ await new FakeProvider({
   secret,
   appUrl: process.env['API_URL'],
   rulesDir: process.env['OFFICIAL_CHECKS'] === 'false' ? undefined : rulesDir,
-}).listen(port);
+}).listen(port, process.env['LISTEN_HOST']);
 console.log(`The fake provider listens on port ${port}. It never sends anything to a real authority.`);

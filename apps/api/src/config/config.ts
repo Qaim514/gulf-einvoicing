@@ -9,6 +9,8 @@ const schema = z.object({
   /** Tests use their own prefix, so they never touch other jobs. */
   QUEUE_PREFIX: z.string().default('gulf'),
   PORT: z.coerce.number().default(3000),
+  /** Only this computer can reach the app. In a container it is 0.0.0.0, so nginx can reach it. */
+  LISTEN_HOST: z.string().default('127.0.0.1'),
   WEB_URL: z.url().default('http://localhost:5173'),
   SESSION_SECRET: z.string().min(32, 'Make one with: openssl rand -hex 32'),
   PROVIDER_SECRET: z.string().min(32, 'Make one with: openssl rand -hex 32'),

@@ -10,6 +10,7 @@ x-server: &server
     SECRETS_DIR: /secrets
     FAKE_PROVIDER_URL: http://fake-provider:4000
     PORT: '3000'
+    LISTEN_HOST: 0.0.0.0
     API_URL: http://api:3000
     WEB_URL: ${PUBLIC_URL:-http://localhost:8080}
     SMTP_URL: smtp://mail:1025
@@ -45,7 +46,7 @@ services:
   fake-provider:
     build: { context: .., target: fake-provider }
     env_file: ../.env
-    environment: { API_URL: 'http://api:3000' }
+    environment: { API_URL: 'http://api:3000', LISTEN_HOST: 0.0.0.0 }
     restart: unless-stopped
   web:
     build: { context: .., target: web }

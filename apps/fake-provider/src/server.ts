@@ -89,7 +89,7 @@ export class FakeProvider {
     if (options.rulesDir) this.validator = new OfficialValidator(options.rulesDir);
   }
 
-  listen(port: number): Promise<Server> {
+  listen(port: number, host = '127.0.0.1'): Promise<Server> {
     const server = createServer((request, response) => {
       this.handle(request, response).catch((error: unknown) => {
         console.error(error);
@@ -97,7 +97,7 @@ export class FakeProvider {
       });
     });
     server.on('close', () => this.hanging.forEach((response) => response.destroy()));
-    return new Promise((resolve) => server.listen(port, () => resolve(server)));
+    return new Promise((resolve) => server.listen(port, host, () => resolve(server)));
   }
 
   private json(response: ServerResponse, status: number, body: object): void {
