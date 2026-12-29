@@ -83,6 +83,12 @@ export class OnboardingService {
     );
 
     const certificatePem = this.certificate(final);
+    const { taxNumber, expiresAt } = readCertificate(certificatePem);
+    // The sandbox gives everyone the same certificate, and then refuses the invoices of all others.
+    if (taxNumber && taxNumber !== company.taxNumber)
+      throw conflict(
+        `ZATCA's sandbox only takes invoices from the tax number ${taxNumber}. Register a practice company with that number and connect it.`,
+      );
     const certificateRef = await this.secrets.save({
       privateKeyPem,
       certificatePem,
@@ -98,7 +104,7 @@ export class OnboardingService {
           name: input.name,
           mode: 'sandbox',
           certificateRef,
-          certificateExpiresAt: readCertificate(certificatePem).expiresAt,
+          certificateExpiresAt: expiresAt,
         })
         .returning(['id', 'branchId', 'name', 'mode', 'lastCounter', 'certificateExpiresAt'])
         .executeTakeFirstOrThrow();
@@ -182,7 +188,8 @@ export class OnboardingService {
           seller,
           buyer:
             buyerType === 'business'
-              ? { ...seller, legalName: 'Sample buyer', taxNumber: '399999999900003' }
+              ? // The sandbox gives sellers the number 399999999900003, and nobody may invoice themselves.
+                { ...seller, legalName: 'Sample buyer', taxNumber: '399999999800003' }
               : null,
           ...(type === 'credit_note'
             ? { originalNumber: `SAMPLE-${counter - 1}`, originalIssueDate: now.date, creditReason: 'Sample' }

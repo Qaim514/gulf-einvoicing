@@ -9,6 +9,8 @@ export interface CertificateInfo {
   publicKey: Uint8Array;
   signature: Uint8Array;
   expiresAt: Date;
+  /** The seller this certificate was made for. */
+  taxNumber?: string;
 }
 
 const strip = (pem: string): string => pem.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
@@ -40,5 +42,6 @@ export function readCertificate(pem: string): CertificateInfo {
     publicKey: x509.publicKey.export({ type: 'spki', format: 'der' }),
     signature: certificateSignature(x509.raw),
     expiresAt: new Date(x509.validTo),
+    taxNumber: /UID=(\d{15})/.exec(x509.subjectAltName ?? '')?.[1],
   };
 }

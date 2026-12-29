@@ -17,10 +17,12 @@ export interface ChainProblem {
 /**
  * Checks a run of documents in counter order. It works every hash out again from
  * the stored file, so it finds a change even if someone also edits the database.
+ * With `publicKeyPem` the signatures are checked with that key instead of the certificate.
  */
 export function verifyChain(
   documents: Iterable<StoredDocument>,
   start: { counter: number; hash: string } = { counter: 0, hash: FIRST_HASH },
+  publicKeyPem?: string,
 ): { checked: number; problems: ChainProblem[]; last: { counter: number; hash: string } } {
   const problems: ChainProblem[] = [];
   let last = start;
@@ -31,7 +33,7 @@ export function verifyChain(
     };
     checked += 1;
     try {
-      const file = inspectSaudiXml(document.xml);
+      const file = inspectSaudiXml(document.xml, publicKeyPem);
       if (file.hash !== document.hash || file.hash !== file.stampedHash)
         report('The file was changed after it was signed.');
       if (!file.signatureValid) report('The signature does not match the file.');

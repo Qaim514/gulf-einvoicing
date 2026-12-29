@@ -77,7 +77,8 @@ describe('sending', () => {
 
 describe('module 15: getting a certificate', () => {
   test('a unit gets its certificate in three steps, then clears and reports with it', async () => {
-    const company = await newCompany(app, 'SA');
+    // The sandbox gives everyone a certificate for this tax number.
+    const company = await newCompany(app, 'SA', { taxNumber: '399999999900003' });
     const made = await company.client.post('/units/sandbox', { name: 'Riyadh shop', otp: '123345' });
     expect(made.body).toMatchObject({ name: 'Riyadh shop', mode: 'sandbox', lastCounter: '0' });
     for (const change of [{}, { customerId: null, buyerType: 'consumer' }]) {

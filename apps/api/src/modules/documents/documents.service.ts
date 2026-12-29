@@ -1,16 +1,21 @@
+import { createPublicKey } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { type ChainProblem, FIRST_HASH, readInvoiceXml, verifyChain } from '@gulf/core';
 import { AppError, notFound } from '../../common/errors.js';
 import type { Session } from '../../common/session.js';
 import { Database } from '../../database/database.js';
 import { clearedXmlOf } from '../submissions/zatca.client.js';
+import { SecretStore } from '../units/secret-store.js';
 import { makePdf } from './invoice-pdf.js';
 
 const BATCH = 500;
 
 @Injectable()
 export class DocumentsService {
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    private readonly secrets: SecretStore,
+  ) {}
 
   private async find(session: Session, id: string) {
     let query = this.db
@@ -80,11 +85,18 @@ export class DocumentsService {
   async checkChain(session: Session, unitId: string) {
     const unit = await this.db
       .selectFrom('units')
-      .select(['id', 'name', 'lastCounter', 'lastHash'])
+      .select(['id', 'name', 'lastCounter', 'lastHash', 'mode', 'certificateRef'])
       .where('companyId', '=', session.companyId)
       .where('id', '=', unitId)
       .executeTakeFirst();
     if (!unit) throw notFound('The unit');
+    // ZATCA's sandbox gives everyone the same certificate, which does not hold the unit's own key.
+    const ownKey =
+      unit.mode === 'sandbox'
+        ? createPublicKey((await this.secrets.read(unit.certificateRef!)).privateKeyPem)
+            .export({ type: 'spki', format: 'pem' })
+            .toString()
+        : undefined;
     const problems: ChainProblem[] = [];
     let last = { counter: 0, hash: FIRST_HASH };
     let checked = 0;
@@ -109,6 +121,7 @@ export class DocumentsService {
           xml: row.xml.toString(),
         })),
         last,
+        ownKey,
       );
       problems.push(...result.problems);
       checked += result.checked;

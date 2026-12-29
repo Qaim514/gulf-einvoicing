@@ -4,6 +4,7 @@ import { C14nCanonicalization } from 'xml-crypto';
 import type { InvoiceModel } from '../types.js';
 import { readCertificate } from './certificate.js';
 import { sealSaudiXml, type SignedDocument, type Signer } from './seal.js';
+import { propertiesDigestOf } from './stamp.js';
 
 export interface SigningKey {
   certificatePem: string;
@@ -35,6 +36,8 @@ export interface InspectedDocument {
   /** The hash written inside the stamp. */
   stampedHash?: string;
   signatureValid: boolean;
+  /** The time and certificate in the stamp fit the hash that stands next to them. */
+  propertiesValid: boolean;
   /** The certificate inside the stamp, in base64. */
   certificate?: string;
   /** A simplified invoice, for a buyer without a tax number. */
@@ -42,13 +45,18 @@ export interface InspectedDocument {
   qr?: string;
 }
 
-/** Reads a signed file the way the tax authority does: remove, canonicalize, hash. */
-export function inspectSaudiXml(xml: string): InspectedDocument {
+/**
+ * Reads a signed file the way the tax authority does: remove, canonicalize, hash.
+ * The signature is checked with the certificate in the file, or with `publicKeyPem` when given.
+ */
+export function inspectSaudiXml(xml: string, publicKeyPem?: string): InspectedDocument {
   const document = new DOMParser().parseFromString(xml, 'text/xml');
   const invoice = document.documentElement!;
   const signature = text(invoice, 'ds:SignatureValue');
   const certificate = text(invoice, 'ds:X509Certificate');
-  const stampedHash = text(invoice, 'ds:DigestValue');
+  const [stampedHash, stampedProperties] = Array.from(invoice.getElementsByTagName('ds:DigestValue')).map(
+    (item) => item.textContent?.trim(),
+  );
   const result: Partial<InspectedDocument> = { certificate };
   for (const child of Array.from(invoice.childNodes).filter(isElement)) {
     const id = text(child, 'cbc:ID');
@@ -73,15 +81,23 @@ export function inspectSaudiXml(xml: string): InspectedDocument {
   let signatureValid = false;
   if (signature && certificate) {
     try {
-      const key = createPublicKey({
-        key: Buffer.from(readCertificate(certificate).publicKey),
-        format: 'der',
-        type: 'spki',
-      });
+      const key = createPublicKey(
+        publicKeyPem ?? {
+          key: Buffer.from(readCertificate(certificate).publicKey),
+          format: 'der',
+          type: 'spki',
+        },
+      );
       signatureValid = createVerify('sha256').update(digest).verify(key, signature, 'base64');
     } catch {
       signatureValid = false;
     }
   }
-  return { ...result, hash: digest.toString('base64'), stampedHash, signatureValid };
+  return {
+    ...result,
+    hash: digest.toString('base64'),
+    stampedHash,
+    signatureValid,
+    propertiesValid: stampedProperties !== undefined && stampedProperties === propertiesDigestOf(xml),
+  };
 }

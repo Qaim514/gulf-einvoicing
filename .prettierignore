@@ -1,5 +1,6 @@
 pnpm-lock.yaml
 docs/rules.md
+docs/sandbox.md
 apps/api/src/database/types.ts
 database/migrations/
 dist

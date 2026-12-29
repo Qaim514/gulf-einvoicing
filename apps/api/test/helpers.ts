@@ -188,7 +188,7 @@ export const uaeCompany = () => ({
 export const saudiBuyer = {
   type: 'business',
   legalName: 'Hijaz Trading',
-  taxNumber: '399999999900003',
+  taxNumber: '399999999800003',
   street: 'Salah Al Din',
   buildingNumber: '1111',
   district: 'Al Murooj',
@@ -225,10 +225,14 @@ export interface TestCompany {
   draft: (change?: object) => Promise<string>;
 }
 
-export async function newCompany(test: TestApp, country: 'SA' | 'AE'): Promise<TestCompany> {
+export async function newCompany(
+  test: TestApp,
+  country: 'SA' | 'AE',
+  change: object = {},
+): Promise<TestCompany> {
   const client = new Client(test.url);
   const email = `owner-${randomUUID()}@example.com`;
-  const company = country === 'SA' ? saudiCompany() : uaeCompany();
+  const company = { ...(country === 'SA' ? saudiCompany() : uaeCompany()), ...change };
   const made = await client.post('/auth/register', {
     company,
     fullName: 'Test Owner',

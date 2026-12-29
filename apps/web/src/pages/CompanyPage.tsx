@@ -143,7 +143,7 @@ function SandboxDialog({ onClose }: { onClose: () => void }) {
       >
         <p>
           This makes a new unit with a test certificate from ZATCA. New invoices use it from then on. The
-          sandbox takes only test data.
+          sandbox takes only test data, and only from a company with the tax number 399999999900003.
         </p>
         <FormError error={connect.error} />
         <TextField name="name" label="Name of the unit" required maxLength={64} error={connect.error} />
@@ -161,7 +161,7 @@ function SandboxDialog({ onClose }: { onClose: () => void }) {
           autoComplete="off"
           required
           error={connect.error}
-          hint="6 digits, from ZATCA's developer portal"
+          hint="6 digits. The sandbox takes 123345."
         />
         <div className="actions">
           <button type="button" onClick={onClose}>

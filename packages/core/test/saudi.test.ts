@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, createPublicKey } from 'node:crypto';
 import { describe, expect, test } from 'vitest';
 import {
   buildSaudiXml,
@@ -43,6 +43,7 @@ describe('signing', () => {
       hash: signed.hash,
       stampedHash: signed.hash,
       signatureValid: true,
+      propertiesValid: true,
       counter: 1,
       previousHash: FIRST_HASH,
     });
@@ -50,6 +51,19 @@ describe('signing', () => {
   test('the unsigned file is already canonical, checked with another tool', () => {
     const canonical = execFileSync('xmllint', ['--c14n11', '-'], { input: unsigned });
     expect(createHash('sha256').update(canonical).digest('base64')).toBe(signed.hash);
+  });
+  test('the stamp is written with the same spaces that were hashed', () => {
+    // One space of difference is enough for ZATCA to refuse a consumer invoice.
+    const moved = signed.xml.replace('    <xades:SigningTime>', '<xades:SigningTime>');
+    expect(inspectSaudiXml(moved)).toMatchObject({ propertiesValid: false, signatureValid: true });
+  });
+  test('the signature can be checked with the own key when the certificate holds another one', () => {
+    const own = testKey();
+    const file = signSaudiXml(unsigned, invoice, { ...key, privateKeyPem: own.privateKeyPem }).xml;
+    const publicKey = createPublicKey(own.privateKeyPem).export({ type: 'spki', format: 'pem' }).toString();
+    expect(inspectSaudiXml(file).signatureValid).toBe(false);
+    expect(inspectSaudiXml(file, publicKey).signatureValid).toBe(true);
+    expect(inspectSaudiXml(signed.xml, publicKey).signatureValid).toBe(false);
   });
   test('the QR code holds the seller, total and hash', () => {
     const qr = decodeQr(signed.qr);

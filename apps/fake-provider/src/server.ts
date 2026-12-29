@@ -6,7 +6,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { inspectSaudiXml, isSigned, localDateTime, readInvoiceXml, signMessage } from '@gulf/core';
+import {
+  decodeQr,
+  inspectSaudiXml,
+  isSigned,
+  localDateTime,
+  readCertificate,
+  readInvoiceXml,
+  signMessage,
+} from '@gulf/core';
 import { officialRulesFor, OfficialValidator } from '@gulf/validators';
 import { z } from 'zod';
 import { FakeOdoo } from './odoo.js';
@@ -141,8 +149,10 @@ export class FakeProvider {
     }
     if (route === 'GET /ae/statement') return this.giveStatement(request, response);
     if (route === 'POST /ae/invoices') return this.takeUae(request, response, body);
-    if (route === 'POST /zatca/invoices/clearance/single') return this.takeSaudi(response, body, true);
-    if (route === 'POST /zatca/invoices/reporting/single') return this.takeSaudi(response, body, false);
+    if (route === 'POST /zatca/invoices/clearance/single')
+      return this.takeSaudi(request, response, body, true);
+    if (route === 'POST /zatca/invoices/reporting/single')
+      return this.takeSaudi(request, response, body, false);
     if (route === 'POST /zatca/compliance')
       return this.giveCertificate(response, JSON.parse(body).csr as string);
     if (route === 'POST /zatca/compliance/invoices') return this.takeSample(response, body);
@@ -332,23 +342,23 @@ export class FakeProvider {
         '-CAkey',
         at('ca.key'),
         '-CAcreateserial',
+        '-copy_extensions',
+        'copy',
         '-days',
         '365',
       ]);
       const requestID = String(Date.now()) + randomBytes(2).readUInt16BE();
       this.requests.set(requestID, csr);
       const body = stdout.replace(/-----[^-]+-----|\s/g, '');
-      this.json(response, 200, {
-        requestID,
-        binarySecurityToken: Buffer.from(body).toString('base64'),
-        secret: randomBytes(24).toString('base64'),
-      });
+      const binarySecurityToken = Buffer.from(body).toString('base64');
+      const secret = randomBytes(24).toString('base64');
+      this.json(response, 200, { requestID, binarySecurityToken, secret });
     } finally {
       await rm(folder, { recursive: true, force: true });
     }
   }
 
-  private async saudiProblems(body: z.output<typeof zatcaBody>): Promise<Problem[]> {
+  private async saudiProblems(body: z.output<typeof zatcaBody>, taxNumber?: string): Promise<Problem[]> {
     const xml = Buffer.from(body.invoice, 'base64').toString();
     const file = inspectSaudiXml(xml);
     const problems = await this.officialProblems('SA', xml);
@@ -357,6 +367,16 @@ export class FakeProvider {
     if (file.hash !== body.invoiceHash)
       refuse('invalid-invoice-hash', 'The invoice hash does not match the file.');
     if (!file.signatureValid) refuse('invalid-signature', 'The digital stamp is not valid.');
+    if (Buffer.from(decodeQr(file.qr ?? '').get(6) ?? []).toString() !== file.hash)
+      refuse('invoiceHash_QRCODE_INVALID', 'The QR code belongs to another file.');
+    // The real sandbox looks at this for consumer invoices only.
+    if (file.isConsumer && !file.propertiesValid)
+      refuse('signed-properties-hashing', 'The hash of the signed properties is wrong.');
+    const { seller, buyer } = readInvoiceXml(xml);
+    if (buyer?.taxNumber && buyer.taxNumber === seller.taxNumber)
+      refuse('BR-CUSTOM-VALIDATION-01', 'The seller and the buyer have the same tax number.');
+    if (taxNumber && seller.taxNumber !== taxNumber)
+      refuse('certificate-permissions', 'The certificate belongs to another tax number.');
     return problems;
   }
 
@@ -365,14 +385,26 @@ export class FakeProvider {
     this.json(response, errorMessages.length > 0 ? 400 : 200, { validationResults: { errorMessages } });
   }
 
-  private async takeSaudi(response: ServerResponse, raw: string, isClearance: boolean): Promise<void> {
+  private async takeSaudi(
+    request: IncomingMessage,
+    response: ServerResponse,
+    raw: string,
+    isClearance: boolean,
+  ): Promise<void> {
     const { mode, delayMs } = this.settings.zatca;
     const body = zatcaBody.parse(JSON.parse(raw));
     if (mode === 'broken') return this.json(response, 500, { message: 'The service is out of order.' });
     const entry = this.remember(body.uuid, 'zatca');
     if (mode === 'silent') return void this.hanging.add(response);
     const isRepeat = entry.result === 'accepted';
-    await this.decide(entry, mode, () => this.saudiProblems(body));
+    // The login name is the certificate, in base64 once more. Test units send without a login.
+    const login = Buffer.from(
+      request.headers.authorization?.slice('Basic '.length) ?? '',
+      'base64',
+    ).toString();
+    const certificate = Buffer.from(login.split(':')[0]!, 'base64').toString();
+    const taxNumber = certificate ? readCertificate(certificate).taxNumber : undefined;
+    await this.decide(entry, mode, () => this.saudiProblems(body, taxNumber));
     if (mode === 'delay') await sleep(delayMs);
     const isAccepted = entry.result === 'accepted';
     const results = {

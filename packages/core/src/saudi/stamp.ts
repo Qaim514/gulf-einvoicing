@@ -11,58 +11,52 @@ interface StampData {
   hash: string;
   signature: string;
   signingTime: string;
-  certificate: Omit<CertificateInfo, 'expiresAt'>;
+  certificate: Omit<CertificateInfo, 'expiresAt' | 'taxNumber'>;
 }
 
 const escape = (value: string): string =>
   value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
+/**
+ * The signed properties, as they stand in the file and as ZATCA hashes them.
+ * ZATCA takes the text out of the file, with its spaces, and adds the name of
+ * the "ds" prefix to each "ds" tag. Both texts come from this one template,
+ * because one space of difference makes ZATCA refuse a consumer invoice.
+ */
 // prettier-ignore
-const propertiesToHash = (data: StampData, issuer: string): string =>
+const signedProperties = (data: StampData, issuer: string, ds = ''): string =>
   `<xades:SignedProperties xmlns:xades="http://uri.etsi.org/01903/v1.3.2#" Id="xadesSignedProperties">
                                     <xades:SignedSignatureProperties>
                                         <xades:SigningTime>${data.signingTime}</xades:SigningTime>
                                         <xades:SigningCertificate>
                                             <xades:Cert>
                                                 <xades:CertDigest>
-                                                    <ds:DigestMethod xmlns:ds="http://www.w3.org/2000/09/xmldsig#" Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>
-                                                    <ds:DigestValue xmlns:ds="http://www.w3.org/2000/09/xmldsig#">${data.certificate.digest}</ds:DigestValue>
+                                                    <ds:DigestMethod${ds} Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>
+                                                    <ds:DigestValue${ds}>${data.certificate.digest}</ds:DigestValue>
                                                 </xades:CertDigest>
                                                 <xades:IssuerSerial>
-                                                    <ds:X509IssuerName xmlns:ds="http://www.w3.org/2000/09/xmldsig#">${issuer}</ds:X509IssuerName>
-                                                    <ds:X509SerialNumber xmlns:ds="http://www.w3.org/2000/09/xmldsig#">${data.certificate.serialNumber}</ds:X509SerialNumber>
+                                                    <ds:X509IssuerName${ds}>${issuer}</ds:X509IssuerName>
+                                                    <ds:X509SerialNumber${ds}>${data.certificate.serialNumber}</ds:X509SerialNumber>
                                                 </xades:IssuerSerial>
                                             </xades:Cert>
                                         </xades:SigningCertificate>
                                     </xades:SignedSignatureProperties>
                                 </xades:SignedProperties>`;
 
-// prettier-ignore
-const propertiesInFile = (data: StampData, issuer: string): string =>
-  `<xades:SignedProperties xmlns:xades="http://uri.etsi.org/01903/v1.3.2#" Id="xadesSignedProperties">
-                                <xades:SignedSignatureProperties>
-                                    <xades:SigningTime>${data.signingTime}</xades:SigningTime>
-                                    <xades:SigningCertificate>
-                                        <xades:Cert>
-                                            <xades:CertDigest>
-                                                <ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod>
-                                                <ds:DigestValue>${data.certificate.digest}</ds:DigestValue>
-                                            </xades:CertDigest>
-                                            <xades:IssuerSerial>
-                                                <ds:X509IssuerName>${issuer}</ds:X509IssuerName>
-                                                <ds:X509SerialNumber>${data.certificate.serialNumber}</ds:X509SerialNumber>
-                                            </xades:IssuerSerial>
-                                        </xades:Cert>
-                                    </xades:SigningCertificate>
-                                </xades:SignedSignatureProperties>
-                            </xades:SignedProperties>`;
+const DS_NAME = ' xmlns:ds="http://www.w3.org/2000/09/xmldsig#"';
+const propertiesDigest = (text: string): string => toBase64(utf8(toHex(hash256(text))));
+
+/** Works the hash of the signed properties out again from a finished file, the way ZATCA does. */
+export function propertiesDigestOf(xml: string): string | undefined {
+  const found = /<xades:SignedProperties[\s\S]*?<\/xades:SignedProperties>/.exec(xml)?.[0];
+  return found && propertiesDigest(found.replace(/<ds:\w+/g, (tag) => tag + DS_NAME));
+}
 
 /** The UBL extension that holds the digital stamp. */
 // prettier-ignore
 export function stampExtension(data: StampData): string {
   const issuer = escape(data.certificate.issuer);
-  const propertiesDigest = toBase64(utf8(toHex(hash256(propertiesToHash(data, issuer)))));
-  const properties = propertiesInFile(data, issuer);
+  const properties = signedProperties(data, issuer);
   return `<ext:UBLExtensions>
     <ext:UBLExtension>
         <ext:ExtensionURI>urn:oasis:names:specification:ubl:dsig:enveloped:xades</ext:ExtensionURI>
@@ -106,7 +100,7 @@ export function stampExtension(data: StampData): string {
                                     URI="#xadesSignedProperties">
                                 <ds:DigestMethod
                                         Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>
-                                <ds:DigestValue>${propertiesDigest}</ds:DigestValue>
+                                <ds:DigestValue>${propertiesDigest(signedProperties(data, issuer, DS_NAME))}</ds:DigestValue>
                             </ds:Reference>
                         </ds:SignedInfo>
                         <ds:SignatureValue>${data.signature}</ds:SignatureValue>

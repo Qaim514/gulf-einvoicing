@@ -19,7 +19,9 @@
     "setup:env": "node tools/make-env.mjs",
     "samples": "node tools/make-samples.mjs",
     "docs:rules": "node tools/make-rules-doc.mjs",
-    "volume": "node tools/volume-run.mjs"
+    "volume": "node tools/volume-run.mjs",
+    "sandbox": "node tools/sandbox-check.mjs",
+    "sandbox:app": "ZATCA_SANDBOX=1 pnpm --filter api exec vitest run test/sandbox.test.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",

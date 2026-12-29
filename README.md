@@ -84,6 +84,15 @@ web (React)  ->  api (NestJS)  ->  PostgreSQL     invoices, files, chain, work t
 | A shop computer sends its offline sales twice                       | Each sale has one invoice, and the chain is unbroken                                     |
 | Two people start the same Odoo import at once                       | Each invoice comes in once                                                               |
 
+## ZATCA's sandbox
+
+The app talks to ZATCA's public test system. On 29 December 2026 the sandbox accepted 24 of 24 correct test files and refused 10 of 10 that were wrong on purpose. The first run also found two mistakes in the app: the stamp of a consumer invoice was written with other spaces than the ones that were hashed, and the sample invoice for a new unit had the same tax number for seller and buyer. [The full results, and what they do not prove](docs/sandbox.md).
+
+```sh
+pnpm sandbox       # sends the test files and writes docs/sandbox.md
+pnpm sandbox:app   # sends invoices through the whole app
+```
+
 ## What it is not
 
 - It is not an approved provider and must not handle real invoices.

@@ -8,7 +8,7 @@ import { stampExtension } from './stamp.js';
 
 /** A certificate together with its key. The server and a shop computer each bring their own. */
 export interface Signer {
-  certificate: Omit<CertificateInfo, 'expiresAt'>;
+  certificate: Omit<CertificateInfo, 'expiresAt' | 'taxNumber'>;
   /** An ECDSA signature over the SHA-256 of these bytes, on the curve secp256k1, in DER form. */
   sign: (bytes: Uint8Array) => Uint8Array;
 }
