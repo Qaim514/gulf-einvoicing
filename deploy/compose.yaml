@@ -9,6 +9,7 @@ x-server: &server
     REDIS_URL: redis://redis:6379
     SECRETS_DIR: /secrets
     FAKE_PROVIDER_URL: http://fake-provider:4000
+    PORT: '3000'
     API_URL: http://api:3000
     WEB_URL: ${PUBLIC_URL:-http://localhost:8080}
     SMTP_URL: smtp://mail:1025

@@ -1,4 +1,5 @@
 # Services for local work. Start them with: docker compose up -d
+# The ports come from .env, so make that file first with: pnpm setup:env
 services:
   postgres:
     image: postgres:18
@@ -6,7 +7,7 @@ services:
       POSTGRES_USER: gulf
       POSTGRES_PASSWORD: gulf
       POSTGRES_DB: gulf
-    ports: ['127.0.0.1:5432:5432']
+    ports: ['127.0.0.1:${DATABASE_PORT:-5432}:5432']
     volumes: ['postgres:/var/lib/postgresql']
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U gulf']
@@ -15,7 +16,7 @@ services:
   redis:
     image: redis:8
     command: ['redis-server', '--appendonly', 'yes']
-    ports: ['127.0.0.1:6379:6379']
+    ports: ['127.0.0.1:${REDIS_PORT:-6379}:6379']
     volumes: ['redis:/data']
   mail:
     # Catches every email. Read them at http://localhost:8025

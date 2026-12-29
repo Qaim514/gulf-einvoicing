@@ -11,9 +11,9 @@ An app that turns a normal invoice into the official electronic format for Saudi
 You need Node.js 22.18 or newer, pnpm 10, Docker and OpenSSL.
 
 ```sh
-docker compose up -d      # PostgreSQL, Redis and a mailbox for tests
 pnpm install
-pnpm setup:env            # makes .env with new secrets
+pnpm setup:env            # makes .env with new secrets and free ports
+docker compose up -d      # PostgreSQL, Redis and a mailbox for tests
 pnpm rules:fetch          # downloads the official rule files
 pnpm build
 pnpm db:migrate
