@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { buildSaudiXml, buildUaeXml, signSaudiXml, type InvoiceModel } from '@gulf/core';
+import { buildSaudiXml, buildUaeXml, localDateTime, signSaudiXml, type InvoiceModel } from '@gulf/core';
 import { line, saudiInvoice, testKey, uaeInvoice } from '../../core/test/fixtures.js';
 import { officialRulesFor, OfficialValidator } from '../src/index.js';
 
@@ -14,6 +14,9 @@ const check = (invoice: InvoiceModel, date = '2026-12-28') =>
     invoice.country === 'SA' ? saudi(invoice) : buildUaeXml(invoice),
     officialRulesFor(invoice.country, date)!,
   );
+// ZATCA warns about a consumer invoice that is older than 24 hours, so this one is from now.
+const now = localDateTime('SA', new Date());
+const fresh = { issueDate: now.date, issueTime: now.time, supplyDate: now.date };
 const mixed = (rate: string, zero: string | null, exempt: string) => [
   line({
     taxRate: rate,
@@ -35,7 +38,7 @@ test('the official rule files are installed', () => {
 describe('ZATCA rule files accept', () => {
   test.each<[string, InvoiceModel]>([
     ['a business invoice', saudiInvoice()],
-    ['a consumer invoice', saudiInvoice({ buyerType: 'consumer', buyer: null })],
+    ['a consumer invoice', saudiInvoice({ buyerType: 'consumer', buyer: null, ...fresh })],
     [
       'a credit note',
       saudiInvoice({ type: 'credit_note', originalNumber: 'INV-000001', creditReason: 'Goods returned' }),
